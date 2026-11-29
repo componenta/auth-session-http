@@ -237,4 +237,38 @@ final class SessionCookieTransportTest extends TestCase
         self::assertStringStartsWith('__Host-auth_session=;', $headers[3]);
         self::assertStringContainsString('Max-Age=0', $headers[3]);
     }
+
+    public function testReadsAnUnambiguousCredentialFromOriginalCookieFields(): void
+    {
+        $transport = new SessionCookieTransport();
+        $credential = SessionCredential::fromBytes(str_repeat('f', 32));
+        $request = (new ServerRequest('GET', '/'))
+            ->withHeader('Cookie', ['other=abc', '__Host-auth_session=' . rawurlencode($credential->toString())])
+            ->withCookieParams(['__Host-auth_session' => 'stale']);
+        $payload = $transport->extract($request);
+        self::assertInstanceOf(SessionCredentialPayload::class, $payload);
+        self::assertSame($credential->toString(), $payload->credential->toString());
+    }
+
+    public function testRejectsDuplicateCookieFieldsDespiteValidParsedCredentials(): void
+    {
+        $transport = new SessionCookieTransport();
+        $credential = SessionCredential::fromBytes(str_repeat('g', 32))->toString();
+        $request = (new ServerRequest('GET', '/'))
+            ->withHeader('Cookie', ['__Host-auth_session=' . $credential, '__Host-auth_session=other'])
+            ->withCookieParams(['__Host-auth_session' => $credential]);
+
+        $this->expectException(InvalidPayloadException::class);
+        $transport->extract($request);
+    }
+
+    public function testOriginalFieldsCannotBeOverriddenByStaleParsedCredentials(): void
+    {
+        $transport = new SessionCookieTransport();
+        $credential = SessionCredential::fromBytes(str_repeat('h', 32))->toString();
+        $request = (new ServerRequest('GET', '/'))
+            ->withHeader('Cookie', 'other=x')
+            ->withCookieParams(['__Host-auth_session' => $credential]);
+        self::assertNull($transport->extract($request));
+    }
 }

@@ -10,6 +10,7 @@ use Componenta\Auth\Http\TransportInterface;
 use Componenta\Auth\Session\SessionCredential;
 use Componenta\Http\Cookie\Cookie;
 use Componenta\Http\Cookie\CookieDefinition;
+use Componenta\Http\Cookie\CookieHeader;
 use Componenta\Http\Cookie\SameSite;
 use Componenta\Http\Cookie\SetCookieHeaders;
 use Psr\Http\Message\ResponseInterface;
@@ -39,15 +40,21 @@ final readonly class SessionCookieTransport implements TransportInterface
         #[\SensitiveParameter]
         ServerRequestInterface $request,
     ): ?object {
-        $cookies = $request->getCookieParams();
+        try {
+            $value = CookieHeader::readValue(
+                $request->getHeader('Cookie'),
+                $request->getCookieParams(),
+                $this->name,
+            );
+        } catch (\InvalidArgumentException) {
+            throw InvalidPayloadException::invalidField($this->name);
+        }
 
-        if (!array_key_exists($this->name, $cookies)) {
+        if ($value === null) {
             return null;
         }
 
-        $value = $cookies[$this->name];
-
-        if (!is_string($value) || $value === '') {
+        if ($value === '') {
             throw InvalidPayloadException::invalidField($this->name);
         }
 
