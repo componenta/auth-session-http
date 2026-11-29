@@ -27,23 +27,42 @@ final readonly class AuthSessionLogoutHandler implements RequestHandlerInterface
         #[\SensitiveParameter]
         ServerRequestInterface $request,
     ): ResponseInterface {
-        $state = $request->getAttribute(CredentialTransportState::class);
-        if ($state instanceof CredentialTransportState) {
-            $state->clear($this->transport);
+        // Independent revocation paths must all be attempted, even if
+        // clearing deferred credentials or reading a presented cookie fails.
+        // Report the first failure rather than acknowledging a partial logout.
+        $failure = null;
+        try {
+            $state = $request->getAttribute(CredentialTransportState::class);
+            if ($state instanceof CredentialTransportState) {
+                $state->clear($this->transport);
+            }
+        } catch (\Throwable $exception) {
+            $failure = $exception;
         }
 
-        $session = $request->getAttribute(AuthSession::class);
-        if ($session instanceof AuthSession) {
-            $this->sessions->revoke($session->uuid, RevocationReason::Logout);
+        try {
+            $session = $request->getAttribute(AuthSession::class);
+            if ($session instanceof AuthSession) {
+                $this->sessions->revoke($session->uuid, RevocationReason::Logout);
+            }
+        } catch (\Throwable $exception) {
+            $failure ??= $exception;
         }
 
-        $payload = $this->transport->extract($request);
+        try {
+            $payload = $this->transport->extract($request);
+            if ($payload instanceof SessionCredentialPayload) {
+                $this->sessions->revokePresentedCredential(
+                    $payload->credential,
+                    RevocationReason::Logout,
+                );
+            }
+        } catch (\Throwable $exception) {
+            $failure ??= $exception;
+        }
 
-        if ($payload instanceof SessionCredentialPayload) {
-            $this->sessions->revokePresentedCredential(
-                $payload->credential,
-                RevocationReason::Logout,
-            );
+        if ($failure !== null) {
+            throw $failure;
         }
 
         return CredentialResponseHeaders::apply(

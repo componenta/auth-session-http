@@ -72,3 +72,12 @@ is refused; proof freshness is checked again at the completion boundary.
 This narrows the authorization-to-mutation race but does not replace a
 transactional policy in an application requiring atomic authorization and
 factor mutation across distinct persistence services.
+
+### Logout failure semantics
+
+Logout attempts deferred-credential cancellation, revocation of the trusted
+request session, and revocation of an unambiguously presented credential
+independently, in that order. The first failure is propagated after the other
+revocation paths have been attempted; a partial failure never produces a
+successful logout response. A malformed or ambiguous Cookie field still raises
+InvalidPayloadException and is never resolved using stale parsed parameters.
