@@ -9,6 +9,7 @@ use Componenta\Auth\Http\Exception\TransportException;
 use Componenta\Auth\Session\Http\SessionCookieTransport;
 use Componenta\Auth\Session\Http\SessionCredentialPayload;
 use Componenta\Auth\Session\SessionCredential;
+use Componenta\Http\Cookie\CookieHeaderLimits;
 use InvalidArgumentException;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
@@ -265,5 +266,26 @@ final class SessionCookieTransportTest extends TestCase
             ->withHeader('Cookie', 'other=x')
             ->withCookieParams(['__Host-auth_session' => $credential]);
         self::assertNull($transport->extract($request));
+    }
+
+    public function testExplicitEmptyWireFieldDoesNotRestoreParsedCredentials(): void
+    {
+        $credential = SessionCredential::fromBytes(str_repeat('a', 32))->toString();
+        $request = (new ServerRequest('GET', '/'))->withCookieParams(['__Host-auth_session' => $credential]);
+        $transport = new SessionCookieTransport();
+        self::assertNull($transport->extract($request->withHeader('Cookie', '')));
+    }
+
+    public function testConfiguredWireLimitsRejectAdditionalFieldsWithoutParsedFallback(): void
+    {
+        $credential = SessionCredential::fromBytes(str_repeat('b', 32))->toString();
+        $wire = '__Host-auth_session=' . rawurlencode($credential);
+        $transport = new SessionCookieTransport(limits: new CookieHeaderLimits(maxBytes: strlen($wire), maxPairs: 1, maxFields: 1));
+        $request = (new ServerRequest('GET', '/'))->withCookieParams(['__Host-auth_session' => $credential]);
+        $result = $transport->extract($request->withHeader('Cookie', $wire));
+        self::assertSame($credential, $result?->credential->toString());
+
+        $this->expectException(InvalidPayloadException::class);
+        $transport->extract($request->withHeader('Cookie', [$wire, '']));
     }
 }
