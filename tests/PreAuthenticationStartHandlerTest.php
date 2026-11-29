@@ -81,7 +81,9 @@ final class PreAuthenticationStartHandlerTest extends TestCase
         );
         $response->method('withHeader')->willReturnCallback(
             static function (string $name, mixed $value) use ($failedStage, $failure, $response): ResponseInterface {
-                if ($name === $failedStage) throw $failure;
+                if ($name === $failedStage || ($failedStage === 'cookie' && $name === 'Set-Cookie')) {
+                    throw $failure;
+                }
 
                 return $response;
             },
