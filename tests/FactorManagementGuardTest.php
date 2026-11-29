@@ -320,6 +320,66 @@ final class FactorManagementGuardTest extends TestCase
         yield 'idle expiry boundary' => ['idle-expired'];
     }
 
+    /** @return iterable<string, array{string, int, ?int}> */
+    public static function lateAdmissionCases(): iterable
+    {
+        yield 'fresh proof at its age boundary' => ['unchanged', 300, null];
+        yield 'proof expires during admission' => ['unchanged', 301, 403];
+        yield 'session expires during admission' => ['unchanged', 3600, 401];
+        yield 'session revoked during admission' => ['revoked', 1, 401];
+        yield 'session rotated during admission' => ['rotated', 1, 401];
+    }
+
+    #[DataProvider('lateAdmissionCases')]
+    public function testFactorMutationRequiresCurrentSessionAndFreshProofAfterAdmission(
+        string $state,
+        int $delay,
+        ?int $status,
+    ): void {
+        $clock = new FrozenClock('2030-01-01T00:00:00Z', 'UTC');
+        $uuids = new UuidFactory();
+        $identity = new readonly class($uuids->generate()) implements IdentityInterface {
+            public function __construct(public UuidInterface $uuid) {}
+        };
+        $session = $this->session($uuids->generate(), $identity->uuid, $clock->now());
+        $latest = match ($state) {
+            'revoked' => null,
+            'rotated' => $this->session($session->uuid, $identity->uuid, $clock->now(), 2),
+            default => $session,
+        };
+        $registry = $this->createMock(AuthSessionRegistryInterface::class);
+        $registry->expects(self::exactly(2))->method('find')->with($session->uuid)->willReturn($session, $latest);
+        $identities = $this->createStub(IdentityProviderInterface::class);
+        $identities->method('findByUuid')->willReturn($identity);
+        $admission = $this->createMock(AuthenticationGuardInterface::class);
+        $admission->expects(self::once())->method('check')->willReturnCallback(
+            static function () use ($clock, $delay): null {
+                $clock->advance(sprintf('+%d seconds', $delay));
+                return null;
+            },
+        );
+        $key = str_repeat('k', 32);
+        $guard = new FactorManagementGuard(
+            $registry,
+            new AuthenticationAdmission($identities, $admission),
+            new AssuranceRequirement(['password'], maxAge: 300),
+            $clock,
+            new Psr17Factory(),
+            $key,
+        );
+        $request = (new ServerRequest('POST', 'https://example.test/factors'))
+            ->withAttribute(AuthSession::class, $session)
+            ->withAttribute(IdentityInterface::class, $identity)
+            ->withHeader('Origin', 'https://example.test')
+            ->withHeader('X-CSRF-Token', (new AuthSessionCsrfTokenManager($session, $key))->generate());
+
+        $response = $guard->check($request);
+        self::assertSame($status, $response?->getStatusCode());
+        if ($response !== null) {
+            self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        }
+    }
+
     public function testLowercasePostIsNotStandardPost(): void
     {
         $clock = new FrozenClock('2030-01-01T00:00:00+00:00', 'UTC');

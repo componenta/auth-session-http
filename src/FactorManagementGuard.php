@@ -67,14 +67,7 @@ final readonly class FactorManagementGuard
         }
         $current = $this->sessions->find($observed->uuid);
         $now = $this->clock->now();
-        if (
-            $current === null
-            || !$current->uuid->equals($observed->uuid)
-            || !$current->subjectId->equals($identity->uuid)
-            || !$current->subjectId->equals($observed->subjectId)
-            || $current->credentialGeneration !== $observed->credentialGeneration
-            || $current->idleExpiresAt <= $now
-        ) {
+        if ($current === null || !$this->matchesActiveSession($current, $observed, $identity, $now)) {
             return $this->refuse(401);
         }
         if (
@@ -108,7 +101,35 @@ final readonly class FactorManagementGuard
             $accepted,
         );
 
-        return $accepted->called ? null : $this->refuse(403);
+        if (!$accepted->called) {
+            return $this->refuse(403);
+        }
+
+        // Admission and CSRF processing can wait on infrastructure. Re-read
+        // the authoritative session before allowing a factor mutation.
+        $latest = $this->sessions->find($observed->uuid);
+        $completedAt = $this->clock->now();
+        if ($latest === null || !$this->matchesActiveSession($latest, $observed, $identity, $completedAt)) {
+            return $this->refuse(401);
+        }
+
+        return $this->requirement->isSatisfiedBy($latest, $completedAt)
+            ? null
+            : $this->refuse(403);
+    }
+
+    private function matchesActiveSession(
+        AuthSession $current,
+        AuthSession $observed,
+        IdentityInterface $identity,
+        \DateTimeImmutable $now,
+    ): bool {
+        return $current->uuid->equals($observed->uuid)
+            && $current->subjectId->equals($identity->uuid)
+            && $current->subjectId->equals($observed->subjectId)
+            && $current->credentialGeneration === $observed->credentialGeneration
+            && $current->idleExpiresAt > $now
+            && $current->absoluteExpiresAt > $now;
     }
 
     /** @return array{csrfKey: string} */

@@ -65,3 +65,10 @@ name on both boundaries, without colliding with other application headers.
 Failures reading, writing or clearing the token header are sanitized
 TransportException instances; malformed or missing client tokens retain their
 InvalidPayloadException behavior.
+
+Factor-management authorization re-reads the authoritative session after
+account admission and CSRF validation. A revoked, rotated or expired session
+is refused; proof freshness is checked again at the completion boundary.
+This narrows the authorization-to-mutation race but does not replace a
+transactional policy in an application requiring atomic authorization and
+factor mutation across distinct persistence services.
