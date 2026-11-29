@@ -6,6 +6,10 @@ namespace Componenta\Auth\Session\Http;
 
 use Componenta\Auth\Http\Exception\InvalidPayloadException;
 use Componenta\Auth\Session\PreAuthenticationCredential;
+use Componenta\Http\Cookie\Cookie;
+use Componenta\Http\Cookie\CookieDefinition;
+use Componenta\Http\Cookie\SameSite;
+use Componenta\Http\Cookie\SetCookieHeaders;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -13,27 +17,19 @@ final readonly class PreAuthenticationCookieTransport
 {
     public string $sameSite;
 
+    private CookieDefinition $definition;
+
     public function __construct(
         public string $name = '__Host-auth_pre',
         string $sameSite = 'Lax',
     ) {
-        if (
-            !str_starts_with($this->name, '__Host-')
-            || preg_match('/\A[!#$%&\'*+.^_\x60|~0-9A-Za-z-]+\z/D', $this->name) !== 1
-        ) {
-            throw new \InvalidArgumentException(
-                'Pre-authentication cookie must use a valid __Host- name.',
-            );
+        if (!str_starts_with($this->name, '__Host-')) {
+            throw new \InvalidArgumentException('Pre-authentication cookie must use a __Host- name.');
         }
 
-        $this->sameSite = match (strtolower($sameSite)) {
-            'lax' => 'Lax',
-            'strict' => 'Strict',
-            'none' => 'None',
-            default => throw new \InvalidArgumentException(
-                'SameSite must be Lax, Strict or None.',
-            ),
-        };
+        $policy = SameSite::fromString($sameSite);
+        $this->definition = new CookieDefinition($this->name, sameSite: $policy);
+        $this->sameSite = $policy->value;
     }
 
     public function extract(
@@ -66,7 +62,7 @@ final readonly class PreAuthenticationCookieTransport
     ): ResponseInterface {
         return $this->replaceCookie(
             $response,
-            $this->cookie($credential->toString()),
+            $this->definition->create($credential->toString()),
         );
     }
 
@@ -74,53 +70,18 @@ final readonly class PreAuthenticationCookieTransport
     {
         return $this->replaceCookie(
             $response,
-            $this->cookie('', 'Thu, 01 Jan 1970 00:00:00 GMT', 0),
+            $this->definition->expire(),
         );
-    }
-
-    private function cookie(
-        #[\SensitiveParameter]
-        string $value,
-        ?string $expires = null,
-        ?int $maxAge = null,
-    ): string {
-        $parts = [
-            sprintf('%s=%s', $this->name, rawurlencode($value)),
-            'Path=/',
-            sprintf('SameSite=%s', $this->sameSite),
-            'Secure',
-            'HttpOnly',
-        ];
-
-        if ($expires !== null) {
-            $parts[] = 'Expires=' . $expires;
-        }
-
-        if ($maxAge !== null) {
-            $parts[] = 'Max-Age=' . $maxAge;
-        }
-
-        return implode('; ', $parts);
     }
 
     private function replaceCookie(
         ResponseInterface $response,
         #[\SensitiveParameter]
-        string $cookie,
+        Cookie $cookie,
     ): ResponseInterface {
-        $existing = array_filter(
-            $response->getHeader('Set-Cookie'),
-            fn(string $header): bool => !str_starts_with(
-                $header,
-                $this->name . '=',
-            ),
+        return $response->withHeader(
+            'Set-Cookie',
+            SetCookieHeaders::replace($response->getHeader('Set-Cookie'), $cookie),
         );
-        $response = $response->withoutHeader('Set-Cookie');
-
-        foreach ($existing as $header) {
-            $response = $response->withAddedHeader('Set-Cookie', $header);
-        }
-
-        return $response->withAddedHeader('Set-Cookie', $cookie);
     }
 }

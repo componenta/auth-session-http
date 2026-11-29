@@ -185,4 +185,27 @@ final class PreAuthenticationCookieTransportTest extends TestCase
         );
         self::assertStringContainsString('Max-Age=0', implode("\n", $cookies));
     }
+
+    public function testReplacementRetainsDistinctCookieScopes(): void
+    {
+        $transport = new PreAuthenticationCookieTransport();
+        $partitioned = '__Host-auth_pre=partitioned; Path=/; Secure; HttpOnly; Partitioned';
+        $differentPath = '__Host-auth_pre=other; Path=/other; Secure; HttpOnly';
+        $response = new Response(headers: [
+            'Set-Cookie' => [
+                '__Host-auth_pre=old; Path=/; Secure; HttpOnly',
+                $partitioned,
+                $differentPath,
+                'other=value; Path=/',
+            ],
+        ]);
+
+        $updated = $transport->remove($response);
+
+        $headers = $updated->getHeader('Set-Cookie');
+        self::assertCount(4, $headers);
+        self::assertSame([$partitioned, $differentPath, 'other=value; Path=/'], array_slice($headers, 0, 3));
+        self::assertStringStartsWith('__Host-auth_pre=;', $headers[3]);
+        self::assertStringContainsString('Max-Age=0', $headers[3]);
+    }
 }
