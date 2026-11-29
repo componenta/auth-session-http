@@ -52,3 +52,12 @@ responses do not extend idle expiry.
 The concrete cookie transports delegate host-only cookie extraction, value
 publication and removal to `Componenta\Auth\Http\CredentialCookie`.
 Credential-specific validation and lifetime decisions remain in this package.
+
+The pre-authentication request-token header must be a dedicated application
+field. Publisher and consumer reject invalid names and reserved protocol fields
+(including Cookie, Set-Cookie, cache, authentication, framing, Content-*,
+Access-Control-*, Proxy-* and Sec-* fields) case-insensitively. Configure the same
+name on both boundaries, without colliding with other application headers.
+Failures reading, writing or clearing the token header are sanitized
+TransportException instances; malformed or missing client tokens retain their
+InvalidPayloadException behavior.

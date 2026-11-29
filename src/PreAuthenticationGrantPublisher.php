@@ -6,24 +6,18 @@ namespace Componenta\Auth\Session\Http;
 
 use Componenta\Auth\Http\CredentialResponseHeaders;
 use Componenta\Auth\Session\PreAuthenticationGrant;
+use Componenta\Auth\Session\Http\Internal\PreAuthenticationTokenHeader;
 use Psr\Http\Message\ResponseInterface;
 
 final readonly class PreAuthenticationGrantPublisher
 {
+    private PreAuthenticationTokenHeader $header;
+
     public function __construct(
         private PreAuthenticationCookieTransport $cookies,
-        private string $requestTokenHeader = 'X-Pre-Auth-Token',
+        string $requestTokenHeader = 'X-Pre-Auth-Token',
     ) {
-        if (
-            preg_match(
-                '/\A[!#$%&\'*+.^_\x60|~0-9A-Za-z-]+\z/D',
-                $this->requestTokenHeader,
-            ) !== 1
-        ) {
-            throw new \InvalidArgumentException(
-                'Pre-authentication request-token header name is invalid.',
-            );
-        }
+        $this->header = new PreAuthenticationTokenHeader($requestTokenHeader);
     }
 
     public function publish(
@@ -32,21 +26,13 @@ final readonly class PreAuthenticationGrantPublisher
         #[\SensitiveParameter]
         PreAuthenticationGrant $grant,
     ): ResponseInterface {
-        return CredentialResponseHeaders::apply(
-            $this->cookies
-                ->store($response, $grant->credential)
-                ->withHeader(
-                    $this->requestTokenHeader,
-                    $grant->requestToken->toString(),
-                ),
-        );
+        $response = $this->cookies->store($response, $grant->credential);
+        return CredentialResponseHeaders::apply($this->header->store($response, $grant->requestToken));
     }
 
-    public function clear(ResponseInterface $response): ResponseInterface
+    public function clear(#[\SensitiveParameter] ResponseInterface $response): ResponseInterface
     {
-        return CredentialResponseHeaders::apply(
-            $this->cookies->remove($response)
-                ->withoutHeader($this->requestTokenHeader),
-        );
+        $response = $this->cookies->remove($response);
+        return CredentialResponseHeaders::apply($this->header->remove($response));
     }
 }
