@@ -12,7 +12,7 @@ use Componenta\Http\Cookie\Cookie;
 use Componenta\Http\Cookie\CookieDefinition;
 use Componenta\Http\Cookie\CookieHeaderLimits;
 use Componenta\Http\Cookie\SameSite;
-use Componenta\Http\Cookie\Psr7\RequestCookies;
+use Componenta\Http\Cookie\Psr7\ServerRequestCookies;
 use Componenta\Http\Cookie\Psr7\ResponseCookies;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -43,7 +43,7 @@ final readonly class SessionCookieTransport implements TransportInterface
         ServerRequestInterface $request,
     ): ?object {
         try {
-            $value = RequestCookies::readValue($request, $this->name, $this->limits);
+            $value = ServerRequestCookies::get($request, $this->name, $this->limits);
         } catch (\InvalidArgumentException) {
             throw InvalidPayloadException::invalidField($this->name);
         }
