@@ -103,7 +103,13 @@ final class PreAuthenticationStartHandlerTest extends TestCase
             ))->handle(new ServerRequest('POST', '/auth/pre-auth'));
             self::fail('Publication failure must propagate.');
         } catch (\RuntimeException $exception) {
-            self::assertSame($failure, $exception);
+            if ($failedStage === 'cookie') {
+                self::assertInstanceOf(\Componenta\Auth\Http\Exception\TransportException::class, $exception);
+                self::assertSame('Could not publish authentication cookie.', $exception->getMessage());
+                self::assertNull($exception->getPrevious());
+            } else {
+                self::assertSame($failure, $exception);
+            }
         }
 
         self::assertNull($manager->verify($grant->credential, $grant->requestToken));
