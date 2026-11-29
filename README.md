@@ -81,3 +81,12 @@ independently, in that order. The first failure is propagated after the other
 revocation paths have been attempted; a partial failure never produces a
 successful logout response. A malformed or ambiguous Cookie field still raises
 InvalidPayloadException and is never resolved using stale parsed parameters.
+
+Session grant publication checks currency before staging and once more after
+response preparation, before the response is returned to the caller. Deferred
+assertions share the scope `AuthSessionGrant::class . ':' . session UUID`, so
+only the last queued assertion for a session is evaluated at completion.
+Failed completion compensates the queued grants by exact generation; an older
+unpublished grant cannot revoke a newer generation. This narrows the race
+before response return; it is not atomic with network emission or later
+requests.

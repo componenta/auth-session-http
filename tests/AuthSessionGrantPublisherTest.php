@@ -34,7 +34,7 @@ final class AuthSessionGrantPublisherTest extends TestCase
     {
         $restored = self::grant(1);
         $reauthenticated = self::grant(2);
-        $sessions = $this->currentManager($reauthenticated);
+        $sessions = $this->currentManager($reauthenticated, 2);
         $sessions->expects(self::never())->method('revokeGrant');
         $transport = new SessionCookieTransport();
         $state = new CredentialTransportState();
@@ -72,7 +72,7 @@ final class AuthSessionGrantPublisherTest extends TestCase
     public function testGrantWithoutTransportStateIsPublishedImmediately(): void
     {
         $grant = self::grant(1);
-        $sessions = $this->currentManager($grant);
+        $sessions = $this->currentManager($grant, 2);
         $sessions->expects(self::never())->method('revokeGrant');
 
         $response = (new AuthSessionGrantPublisher($sessions, new SessionCookieTransport()))->publish(
@@ -254,6 +254,104 @@ final class AuthSessionGrantPublisherTest extends TestCase
         self::assertTrue($state->empty);
     }
 
+    /** @return iterable<string, array{bool, bool}> */
+    public static function finalValidationFailures(): iterable
+    {
+        foreach ([false, true] as $deferred) {
+            yield ($deferred ? 'deferred' : 'direct') . ' stale grant' => [$deferred, false];
+            yield ($deferred ? 'deferred' : 'direct') . ' lookup failure' => [$deferred, true];
+        }
+    }
+
+    #[DataProvider('finalValidationFailures')]
+    public function testFinalValidationCompensatesGrantAfterResponseWasStaged(bool $deferred, bool $throws): void
+    {
+        $grant = self::grant(1);
+        $staged = false;
+        $checks = 0;
+        $failure = new RuntimeException('Final grant lookup failed.');
+        $sessions = $this->createMock(AuthSessionManagerInterface::class);
+        $sessions->expects(self::exactly(2))->method('isGrantCurrent')->with($grant)
+            ->willReturnCallback(static function () use (&$checks, &$staged, $throws, $failure): bool {
+                if (++$checks === 1) {
+                    self::assertFalse($staged);
+                    return true;
+                }
+                self::assertTrue($staged, 'The final check must happen after response preparation.');
+                if ($throws) {
+                    throw $failure;
+                }
+                return false;
+            });
+        $sessions->expects(self::once())->method('revokeGrant')->with($grant, RevocationReason::SecurityEvent);
+        $sessions->expects(self::never())->method('revoke');
+        $storage = $this->createMock(PayloadStorageInterface::class);
+        $storage->expects(self::once())->method('store')->willReturnCallback(
+            static function (ServerRequestInterface $request, ResponseInterface $response) use (&$staged, $grant): ResponseInterface {
+                $staged = true;
+                return $response->withHeader('Set-Cookie', '__Host-auth_session=' . $grant->credential->toString());
+            },
+        );
+        $request = new ServerRequest('POST', 'https://example.test/login');
+        $state = new CredentialTransportState();
+        if ($deferred) {
+            $request = $request->withAttribute(CredentialTransportState::class, $state);
+        }
+        $original = new Response(204);
+        $error = null;
+
+        try {
+            $response = (new AuthSessionGrantPublisher($sessions, $storage))->publish($request, $original, $grant);
+            if ($deferred) {
+                self::assertSame($original, $response);
+                self::assertSame(1, $checks);
+                $state->apply($request, $response);
+            }
+            self::fail('A failed final assertion must not publish a response.');
+        } catch (RuntimeException $exception) {
+            $error = $exception;
+        }
+
+        self::assertInstanceOf(RuntimeException::class, $error);
+        if ($throws) {
+            self::assertSame($failure, $error);
+        } else {
+            self::assertSame('Authentication-session grant is no longer current.', $error->getMessage());
+        }
+        self::assertFalse($original->hasHeader('Set-Cookie'));
+        self::assertTrue($state->empty);
+        $state->discardQueued();
+    }
+
+    public function testOnlyLatestGenerationOfSameSessionIsRecheckedAtCompletion(): void
+    {
+        $old = self::grant(1);
+        $new = self::grant(2);
+        $checked = [];
+        $sessions = $this->createMock(AuthSessionManagerInterface::class);
+        $sessions->expects(self::exactly(3))->method('isGrantCurrent')->willReturnCallback(
+            static function (AuthSessionGrant $grant) use ($old, &$checked): bool {
+                $checked[] = $grant->session->credentialGeneration;
+                return $grant !== $old || count($checked) === 1;
+            },
+        );
+        $sessions->expects(self::never())->method('revokeGrant');
+        $transport = new SessionCookieTransport();
+        $publisher = new AuthSessionGrantPublisher($sessions, $transport);
+        $state = new CredentialTransportState();
+        $request = (new ServerRequest('POST', 'https://example.test/reauthenticate'))
+            ->withAttribute(CredentialTransportState::class, $state);
+        $original = new Response(204);
+        $pending = $publisher->publish($request, $original, $old);
+        $pending = $publisher->publish($request, $pending, $new);
+        $published = $state->apply($request, $pending);
+
+        self::assertSame([1, 2, 2], $checked);
+        self::assertStringStartsWith('__Host-auth_session=' . $new->credential->toString() . ';', $published->getHeaderLine('Set-Cookie'));
+        self::assertCount(1, $published->getHeader('Set-Cookie'));
+        self::assertTrue($state->empty);
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function transportStates(): iterable
     {
@@ -261,10 +359,10 @@ final class AuthSessionGrantPublisherTest extends TestCase
         yield 'with transport owner' => [true];
     }
 
-    private function currentManager(AuthSessionGrant $grant): AuthSessionManagerInterface&MockObject
+    private function currentManager(AuthSessionGrant $grant, int $checks = 1): AuthSessionManagerInterface&MockObject
     {
         $sessions = $this->createMock(AuthSessionManagerInterface::class);
-        $sessions->expects(self::once())->method('isGrantCurrent')->with($grant)->willReturn(true);
+        $sessions->expects(self::exactly($checks))->method('isGrantCurrent')->with($grant)->willReturn(true);
 
         return $sessions;
     }

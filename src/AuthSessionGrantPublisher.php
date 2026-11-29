@@ -43,18 +43,29 @@ final readonly class AuthSessionGrantPublisher
             );
         }
 
+        $validate = function () use ($grant): void {
+            if (!$this->sessions->isGrantCurrent($grant)) {
+                throw new \RuntimeException('Authentication-session grant is no longer current.');
+            }
+        };
+
         try {
             $state = $request->getAttribute(CredentialTransportState::class);
 
             if (!$state instanceof CredentialTransportState) {
-                return CredentialResponseHeaders::apply(
+                $published = CredentialResponseHeaders::apply(
                     $this->storage->store(
                         $request,
                         $response,
                         new SessionCredentialPayload($grant->credential),
                     ),
                 );
+                $validate();
+
+                return $published;
             }
+
+            $scope = AuthSessionGrant::class . ':' . $grant->session->uuid->toString();
         } catch (\Throwable $exception) {
             $this->sessions->revokeGrant(
                 $grant,
@@ -72,7 +83,12 @@ final readonly class AuthSessionGrantPublisher
                 RevocationReason::SecurityEvent,
             );
         });
-        $state->queue($this->storage, new SessionCredentialPayload($grant->credential));
+        $state->queue(
+            $this->storage,
+            new SessionCredentialPayload($grant->credential),
+            validation: $validate,
+            validationScope: $scope,
+        );
 
         return $response;
     }
