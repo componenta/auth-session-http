@@ -215,7 +215,7 @@ final class SessionCookieTransportTest extends TestCase
         self::assertStringContainsString('Max-Age=0', implode("\n", $cookies));
     }
 
-    public function testReplacementRetainsDistinctCookieScopes(): void
+    public function testReplacementRejectsConflictingCredentialScopes(): void
     {
         $transport = new SessionCookieTransport();
         $partitioned = '__Host-auth_session=partitioned; Path=/; Secure; HttpOnly; Partitioned';
@@ -229,13 +229,8 @@ final class SessionCookieTransportTest extends TestCase
             ],
         ]);
 
-        $updated = $transport->remove(new ServerRequest('POST', '/logout'), $response);
-
-        $headers = $updated->getHeader('Set-Cookie');
-        self::assertCount(4, $headers);
-        self::assertSame([$partitioned, $differentPath, 'other=value; Path=/'], array_slice($headers, 0, 3));
-        self::assertStringStartsWith('__Host-auth_session=;', $headers[3]);
-        self::assertStringContainsString('Max-Age=0', $headers[3]);
+        $this->expectException(TransportException::class);
+        $transport->remove(new ServerRequest('POST', '/logout'), $response);
     }
 
     public function testReadsAnUnambiguousCredentialFromOriginalCookieFields(): void

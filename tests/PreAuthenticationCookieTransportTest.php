@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Auth\Session\Http\Tests;
 
 use Componenta\Auth\Http\Exception\InvalidPayloadException;
+use Componenta\Auth\Http\Exception\TransportException;
 use Componenta\Auth\Session\Http\PreAuthenticationCookieTransport;
 use Componenta\Auth\Session\PreAuthenticationCredential;
 use InvalidArgumentException;
@@ -186,7 +187,7 @@ final class PreAuthenticationCookieTransportTest extends TestCase
         self::assertStringContainsString('Max-Age=0', implode("\n", $cookies));
     }
 
-    public function testReplacementRetainsDistinctCookieScopes(): void
+    public function testReplacementRejectsConflictingCredentialScopes(): void
     {
         $transport = new PreAuthenticationCookieTransport();
         $partitioned = '__Host-auth_pre=partitioned; Path=/; Secure; HttpOnly; Partitioned';
@@ -200,13 +201,8 @@ final class PreAuthenticationCookieTransportTest extends TestCase
             ],
         ]);
 
-        $updated = $transport->remove($response);
-
-        $headers = $updated->getHeader('Set-Cookie');
-        self::assertCount(4, $headers);
-        self::assertSame([$partitioned, $differentPath, 'other=value; Path=/'], array_slice($headers, 0, 3));
-        self::assertStringStartsWith('__Host-auth_pre=;', $headers[3]);
-        self::assertStringContainsString('Max-Age=0', $headers[3]);
+        $this->expectException(TransportException::class);
+        $transport->remove($response);
     }
 
     public function testReadsAnUnambiguousCredentialFromOriginalCookieFields(): void

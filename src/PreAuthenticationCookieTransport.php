@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Componenta\Auth\Session\Http;
 
 use Componenta\Auth\Http\Exception\InvalidPayloadException;
+use Componenta\Auth\Http\Exception\TransportException;
 use Componenta\Auth\Session\PreAuthenticationCredential;
 use Componenta\Http\Cookie\Cookie;
 use Componenta\Http\Cookie\CookieDefinition;
 use Componenta\Http\Cookie\CookieHeader;
+use Componenta\Http\Cookie\CookieHeaderLimits;
 use Componenta\Http\Cookie\SameSite;
 use Componenta\Http\Cookie\SetCookieHeaders;
 use Psr\Http\Message\ResponseInterface;
@@ -23,6 +25,7 @@ final readonly class PreAuthenticationCookieTransport
     public function __construct(
         public string $name = '__Host-auth_pre',
         string $sameSite = 'Lax',
+        private CookieHeaderLimits $limits = new CookieHeaderLimits(),
     ) {
         if (!str_starts_with($this->name, '__Host-')) {
             throw new \InvalidArgumentException('Pre-authentication cookie must use a __Host- name.');
@@ -42,6 +45,7 @@ final readonly class PreAuthenticationCookieTransport
                 $request->getHeader('Cookie'),
                 $request->getCookieParams(),
                 $this->name,
+                $this->limits,
             );
         } catch (\InvalidArgumentException) {
             throw InvalidPayloadException::invalidField($this->name);
@@ -86,9 +90,12 @@ final readonly class PreAuthenticationCookieTransport
         #[\SensitiveParameter]
         Cookie $cookie,
     ): ResponseInterface {
-        return $response->withHeader(
-            'Set-Cookie',
-            SetCookieHeaders::replace($response->getHeader('Set-Cookie'), $cookie),
-        );
+        try {
+            $headers = SetCookieHeaders::replaceExclusive($response->getHeader('Set-Cookie'), $cookie);
+        } catch (\InvalidArgumentException $exception) {
+            throw new TransportException('Conflicting or malformed response cookie fields.', previous: $exception);
+        }
+
+        return $response->withHeader('Set-Cookie', $headers);
     }
 }

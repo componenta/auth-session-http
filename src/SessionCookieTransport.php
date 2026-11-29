@@ -11,6 +11,7 @@ use Componenta\Auth\Session\SessionCredential;
 use Componenta\Http\Cookie\Cookie;
 use Componenta\Http\Cookie\CookieDefinition;
 use Componenta\Http\Cookie\CookieHeader;
+use Componenta\Http\Cookie\CookieHeaderLimits;
 use Componenta\Http\Cookie\SameSite;
 use Componenta\Http\Cookie\SetCookieHeaders;
 use Psr\Http\Message\ResponseInterface;
@@ -25,6 +26,7 @@ final readonly class SessionCookieTransport implements TransportInterface
     public function __construct(
         public string $name = '__Host-auth_session',
         string $sameSite = 'Lax',
+        private CookieHeaderLimits $limits = new CookieHeaderLimits(),
     ) {
         if (!str_starts_with($this->name, '__Host-')) {
             throw new \InvalidArgumentException('Authentication-session cookie must use a __Host- name.');
@@ -45,6 +47,7 @@ final readonly class SessionCookieTransport implements TransportInterface
                 $request->getHeader('Cookie'),
                 $request->getCookieParams(),
                 $this->name,
+                $this->limits,
             );
         } catch (\InvalidArgumentException) {
             throw InvalidPayloadException::invalidField($this->name);
@@ -106,9 +109,12 @@ final readonly class SessionCookieTransport implements TransportInterface
         #[\SensitiveParameter]
         Cookie $cookie,
     ): ResponseInterface {
-        return $response->withHeader(
-            'Set-Cookie',
-            SetCookieHeaders::replace($response->getHeader('Set-Cookie'), $cookie),
-        );
+        try {
+            $headers = SetCookieHeaders::replaceExclusive($response->getHeader('Set-Cookie'), $cookie);
+        } catch (\InvalidArgumentException $exception) {
+            throw new TransportException('Conflicting or malformed response cookie fields.', previous: $exception);
+        }
+
+        return $response->withHeader('Set-Cookie', $headers);
     }
 }
