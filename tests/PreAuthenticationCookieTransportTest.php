@@ -260,4 +260,22 @@ final class PreAuthenticationCookieTransportTest extends TestCase
         $this->expectException(InvalidPayloadException::class);
         $transport->extract($request->withHeader('Cookie', [$wire, '']));
     }
+
+    public function testCredentialSizeFailureUsesTransportExceptionAndPreservesResponse(): void
+    {
+        $credential = PreAuthenticationCredential::fromBytes(str_repeat('a', 32));
+        $name = '__Host-' . str_repeat('x', 4096 - strlen('__Host-') - strlen($credential->toString()));
+        $response = new Response(headers: ['Set-Cookie' => 'other=x; Path=/']);
+        $transport = new PreAuthenticationCookieTransport(name: $name);
+        $updated = $transport->store($response, $credential);
+        self::assertStringStartsWith($name . '=' . $credential->toString() . ';', $updated->getHeader('Set-Cookie')[1]);
+
+        $transport = new PreAuthenticationCookieTransport(name: $name . 'x');
+        try {
+            $transport->store($response, $credential);
+            self::fail('An oversized credential cookie was accepted.');
+        } catch (TransportException) {
+            self::assertSame(['other=x; Path=/'], $response->getHeader('Set-Cookie'));
+        }
+    }
 }

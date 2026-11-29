@@ -66,10 +66,13 @@ final readonly class PreAuthenticationCookieTransport
         #[\SensitiveParameter]
         PreAuthenticationCredential $credential,
     ): ResponseInterface {
-        return $this->replaceCookie(
-            $response,
-            $this->definition->create($credential->toString()),
-        );
+        try {
+            $cookie = $this->definition->create($credential->toString());
+        } catch (\InvalidArgumentException $exception) {
+            throw new TransportException('Credential cannot be represented by the configured cookie.', previous: $exception);
+        }
+
+        return $this->replaceCookie($response, $cookie);
     }
 
     public function remove(ResponseInterface $response): ResponseInterface

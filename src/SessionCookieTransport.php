@@ -80,10 +80,13 @@ final readonly class SessionCookieTransport implements TransportInterface
             );
         }
 
-        return $this->replaceCookie(
-            $response,
-            $this->definition->create($payload->credential->toString()),
-        );
+        try {
+            $cookie = $this->definition->create($payload->credential->toString());
+        } catch (\InvalidArgumentException $exception) {
+            throw new TransportException('Credential cannot be represented by the configured cookie.', previous: $exception);
+        }
+
+        return $this->replaceCookie($response, $cookie);
     }
 
     #[\Override]
