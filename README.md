@@ -48,3 +48,7 @@ Idle lifetime is fail-safe. `AuthSessionActivityMiddleware` touches a session
 only when the request attribute `SessionActivity::class` equals
 `SessionActivity::Interactive`. Unclassified/background requests and 401/403
 responses do not extend idle expiry.
+
+The concrete cookie transports delegate host-only cookie extraction, value
+publication and removal to `Componenta\Auth\Http\CredentialCookie`.
+Credential-specific validation and lifetime decisions remain in this package.
