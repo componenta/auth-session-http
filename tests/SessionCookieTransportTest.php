@@ -283,7 +283,8 @@ final class SessionCookieTransportTest extends TestCase
         $transport = new SessionCookieTransport(limits: new CookieHeaderLimits(maxBytes: strlen($wire), maxPairs: 1, maxFields: 1));
         $request = (new ServerRequest('GET', '/'))->withCookieParams(['__Host-auth_session' => $credential]);
         $result = $transport->extract($request->withHeader('Cookie', $wire));
-        self::assertSame($credential, $result?->credential->toString());
+        self::assertInstanceOf(SessionCredentialPayload::class, $result);
+        self::assertSame($credential, $result->credential->toString());
 
         $this->expectException(InvalidPayloadException::class);
         $transport->extract($request->withHeader('Cookie', [$wire, '']));
