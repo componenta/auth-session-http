@@ -35,11 +35,11 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $restored = self::grant(1);
         $reauthenticated = self::grant(2);
         $sessions = $this->currentManager($reauthenticated);
-        $sessions->expects(self::never())->method('revoke');
+        $sessions->expects(self::never())->method('revokeGrant');
         $transport = new SessionCookieTransport();
         $state = new CredentialTransportState();
         $state->onDiscard(static function () use ($sessions, $restored): void {
-            $sessions->revoke($restored->session->uuid, RevocationReason::SecurityEvent);
+            $sessions->revokeGrant($restored, RevocationReason::SecurityEvent);
         });
         $state->queue($transport, new SessionCredentialPayload($restored->credential));
         $request = (new ServerRequest('POST', 'https://example.test/reauthenticate'))
@@ -73,7 +73,7 @@ final class AuthSessionGrantPublisherTest extends TestCase
     {
         $grant = self::grant(1);
         $sessions = $this->currentManager($grant);
-        $sessions->expects(self::never())->method('revoke');
+        $sessions->expects(self::never())->method('revokeGrant');
 
         $response = (new AuthSessionGrantPublisher($sessions, new SessionCookieTransport()))->publish(
             new ServerRequest('POST', 'https://example.test/login'),
@@ -94,8 +94,8 @@ final class AuthSessionGrantPublisherTest extends TestCase
     {
         $grant = self::grant(1);
         $sessions = $this->currentManager($grant);
-        $sessions->expects(self::once())->method('revoke')
-            ->with($grant->session->uuid, RevocationReason::SecurityEvent);
+        $sessions->expects(self::once())->method('revokeGrant')
+            ->with($grant, RevocationReason::SecurityEvent);
         $failure = new RuntimeException('Publication failed.');
         $storage = $this->createMock(PayloadStorageInterface::class);
         $storage->expects(self::never())->method('remove');
@@ -149,8 +149,8 @@ final class AuthSessionGrantPublisherTest extends TestCase
     {
         $grant = self::grant(1);
         $sessions = $this->currentManager($grant);
-        $sessions->expects(self::once())->method('revoke')
-            ->with($grant->session->uuid, RevocationReason::SecurityEvent);
+        $sessions->expects(self::once())->method('revokeGrant')
+            ->with($grant, RevocationReason::SecurityEvent);
         $transport = new SessionCookieTransport();
         $state = new CredentialTransportState();
         $state->clear($transport);
@@ -172,8 +172,8 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $grant = self::grant(1);
         $sessions = $this->currentManager($grant);
         $failure = new RuntimeException('Compensation failed.');
-        $sessions->expects(self::once())->method('revoke')
-            ->with($grant->session->uuid, RevocationReason::SecurityEvent)
+        $sessions->expects(self::once())->method('revokeGrant')
+            ->with($grant, RevocationReason::SecurityEvent)
             ->willThrowException($failure);
         $storage = $this->createMock(PayloadStorageInterface::class);
         $storage->expects(self::never())->method('store');
@@ -191,8 +191,8 @@ final class AuthSessionGrantPublisherTest extends TestCase
     {
         $grant = self::grant(1);
         $sessions = $this->currentManager($grant);
-        $sessions->expects(self::once())->method('revoke')
-            ->with($grant->session->uuid, RevocationReason::SecurityEvent);
+        $sessions->expects(self::once())->method('revokeGrant')
+            ->with($grant, RevocationReason::SecurityEvent);
         $storage = $this->createMock(PayloadStorageInterface::class);
         $storage->expects(self::never())->method('store');
         $failure = new RuntimeException('Request attribute lookup failed.');
@@ -211,7 +211,7 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $grant = self::grant(1);
         $sessions = $this->createMock(AuthSessionManagerInterface::class);
         $sessions->expects(self::once())->method('isGrantCurrent')->with($grant)->willReturn(false);
-        $sessions->expects(self::never())->method('revoke');
+        $sessions->expects(self::never())->method('revokeGrant');
         $storage = $this->createMock(PayloadStorageInterface::class);
         $storage->expects(self::never())->method('store');
         $request = new ServerRequest('POST', 'https://example.test/login');
@@ -224,6 +224,34 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $this->expectExceptionMessage('Authentication-session grant is no longer current.');
 
         (new AuthSessionGrantPublisher($sessions, $storage))->publish($request, new Response(204), $grant);
+    }
+
+    #[DataProvider('transportStates')]
+    public function testFailedGrantCurrentCheckCompensatesOnlyThatGrant(bool $deferred): void
+    {
+        $grant = self::grant(1);
+        $failure = new RuntimeException('Current grant lookup failed.');
+        $sessions = $this->createMock(AuthSessionManagerInterface::class);
+        $sessions->expects(self::once())->method('isGrantCurrent')->with($grant)->willThrowException($failure);
+        $sessions->expects(self::once())->method('revokeGrant')->with($grant, RevocationReason::SecurityEvent);
+        $sessions->expects(self::never())->method('revoke');
+        $storage = $this->createMock(PayloadStorageInterface::class);
+        $storage->expects(self::never())->method('store');
+        $request = new ServerRequest('POST', 'https://example.test/login');
+        $state = new CredentialTransportState();
+
+        if ($deferred) {
+            $request = $request->withAttribute(CredentialTransportState::class, $state);
+        }
+
+        try {
+            (new AuthSessionGrantPublisher($sessions, $storage))->publish($request, new Response(204), $grant);
+            self::fail('The infrastructure failure must propagate.');
+        } catch (RuntimeException $exception) {
+            self::assertSame($failure, $exception);
+        }
+
+        self::assertTrue($state->empty);
     }
 
     /** @return iterable<string, array{bool}> */

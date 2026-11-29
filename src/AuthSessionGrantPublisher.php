@@ -29,7 +29,15 @@ final readonly class AuthSessionGrantPublisher
         #[\SensitiveParameter]
         AuthSessionGrant $grant,
     ): ResponseInterface {
-        if (!$this->sessions->isGrantCurrent($grant)) {
+        try {
+            $current = $this->sessions->isGrantCurrent($grant);
+        } catch (\Throwable $exception) {
+            $this->sessions->revokeGrant($grant, RevocationReason::SecurityEvent);
+
+            throw $exception;
+        }
+
+        if (!$current) {
             throw new \RuntimeException(
                 'Authentication-session grant is no longer current.',
             );
@@ -48,8 +56,8 @@ final readonly class AuthSessionGrantPublisher
                 );
             }
         } catch (\Throwable $exception) {
-            $this->sessions->revoke(
-                $grant->session->uuid,
+            $this->sessions->revokeGrant(
+                $grant,
                 RevocationReason::SecurityEvent,
             );
 
@@ -59,8 +67,8 @@ final readonly class AuthSessionGrantPublisher
         // Registration transfers ownership, including synchronous discard when
         // the state is already cleared. Do not compensate a failing callback twice.
         $state->onDiscard(function () use ($grant): void {
-            $this->sessions->revoke(
-                $grant->session->uuid,
+            $this->sessions->revokeGrant(
+                $grant,
                 RevocationReason::SecurityEvent,
             );
         });

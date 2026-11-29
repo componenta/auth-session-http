@@ -40,7 +40,11 @@ queues the grant and its failure compensation in that state and returns the
 unchanged response. The owning middleware publishes the queue after downstream
 handling. This preserves publication order when a restored session is
 reauthenticated in the same request: the newer generation supplies the final
-cookie. A publication failure or terminal clear revokes an unpublished grant.
+cookie. A publication failure or terminal clear compensates only the exact
+unpublished grant (UUID, subject, generation and bearer); it cannot revoke a
+concurrently rotated successor. Infrastructure failures while checking grant
+currency also trigger this compensation. Explicit logout still revokes the
+whole session.
 
 ## Session activity
 
