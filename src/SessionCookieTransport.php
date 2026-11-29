@@ -10,10 +10,10 @@ use Componenta\Auth\Http\TransportInterface;
 use Componenta\Auth\Session\SessionCredential;
 use Componenta\Http\Cookie\Cookie;
 use Componenta\Http\Cookie\CookieDefinition;
-use Componenta\Http\Cookie\CookieHeader;
 use Componenta\Http\Cookie\CookieHeaderLimits;
 use Componenta\Http\Cookie\SameSite;
-use Componenta\Http\Cookie\SetCookieHeaders;
+use Componenta\Http\Cookie\Psr7\RequestCookies;
+use Componenta\Http\Cookie\Psr7\ResponseCookies;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -43,12 +43,7 @@ final readonly class SessionCookieTransport implements TransportInterface
         ServerRequestInterface $request,
     ): ?object {
         try {
-            $value = CookieHeader::readValue(
-                $request->getHeader('Cookie'),
-                $request->getCookieParams(),
-                $this->name,
-                $this->limits,
-            );
+            $value = RequestCookies::readValue($request, $this->name, $this->limits);
         } catch (\InvalidArgumentException) {
             throw InvalidPayloadException::invalidField($this->name);
         }
@@ -110,11 +105,9 @@ final readonly class SessionCookieTransport implements TransportInterface
         Cookie $cookie,
     ): ResponseInterface {
         try {
-            $headers = SetCookieHeaders::replaceExclusive($response->getHeader('Set-Cookie'), $cookie);
+            return ResponseCookies::setExclusive($response, $cookie);
         } catch (\InvalidArgumentException $exception) {
             throw new TransportException('Conflicting or malformed response cookie fields.', previous: $exception);
         }
-
-        return $response->withHeader('Set-Cookie', $headers);
     }
 }
