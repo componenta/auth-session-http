@@ -111,6 +111,10 @@ final class PreAuthenticationStartHandlerTest extends TestCase
                 self::assertInstanceOf(\Componenta\Auth\Http\Exception\TransportException::class, $exception);
                 self::assertSame('Could not publish pre-authentication request token.', $exception->getMessage());
                 self::assertNull($exception->getPrevious());
+            } elseif ($failedStage === 'Cache-Control') {
+                self::assertInstanceOf(\Componenta\Auth\Http\Exception\TransportException::class, $exception);
+                self::assertSame('Could not apply authentication response headers.', $exception->getMessage());
+                self::assertNull($exception->getPrevious());
             } else {
                 self::assertSame($failure, $exception);
             }

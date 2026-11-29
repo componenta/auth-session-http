@@ -118,10 +118,20 @@ final class AuthSessionGrantPublisherTest extends TestCase
             $pending = $publisher->publish($request, $response, $grant);
             self::assertSame($response, $pending);
 
-            $this->expectExceptionObject($failure);
+            if ($stage === 'headers') {
+                $this->expectException(\Componenta\Auth\Http\Exception\TransportException::class);
+                $this->expectExceptionMessage('Could not apply authentication response headers.');
+            } else {
+                $this->expectExceptionObject($failure);
+            }
             $state->apply($request, $pending);
         } else {
-            $this->expectExceptionObject($failure);
+            if ($stage === 'headers') {
+                $this->expectException(\Componenta\Auth\Http\Exception\TransportException::class);
+                $this->expectExceptionMessage('Could not apply authentication response headers.');
+            } else {
+                $this->expectExceptionObject($failure);
+            }
             $publisher->publish($request, $response, $grant);
         }
     }
