@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Session\Http;
 
+use Componenta\Auth\Session\Exception\PreAuthenticationLimitExceeded;
 use Componenta\Auth\Session\PreAuthenticationManagerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -37,7 +38,11 @@ final readonly class PreAuthenticationStartHandler implements
         #[\SensitiveParameter]
         ServerRequestInterface $request,
     ): ResponseInterface {
-        $grant = $this->transactions->create($this->ttlSeconds);
+        try {
+            $grant = $this->transactions->create($this->ttlSeconds);
+        } catch (PreAuthenticationLimitExceeded $exception) {
+            return PreAuthenticationLimitResponse::create($this->responses, $exception);
+        }
 
         try {
             return $this->publisher->publish(

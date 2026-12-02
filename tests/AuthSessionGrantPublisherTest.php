@@ -267,17 +267,19 @@ final class AuthSessionGrantPublisherTest extends TestCase
     public function testFinalValidationCompensatesGrantAfterResponseWasStaged(bool $deferred, bool $throws): void
     {
         $grant = self::grant(1);
-        $staged = false;
+        $publication = new class {
+            public bool $staged = false;
+        };
         $checks = 0;
         $failure = new RuntimeException('Final grant lookup failed.');
         $sessions = $this->createMock(AuthSessionManagerInterface::class);
         $sessions->expects(self::exactly(2))->method('isGrantCurrent')->with($grant)
-            ->willReturnCallback(static function () use (&$checks, &$staged, $throws, $failure): bool {
+            ->willReturnCallback(static function () use (&$checks, $publication, $throws, $failure): bool {
                 if (++$checks === 1) {
-                    self::assertFalse($staged);
+                    self::assertFalse($publication->staged);
                     return true;
                 }
-                self::assertTrue($staged, 'The final check must happen after response preparation.');
+                self::assertTrue($publication->staged, 'The final check must happen after response preparation.');
                 if ($throws) {
                     throw $failure;
                 }
@@ -287,8 +289,8 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $sessions->expects(self::never())->method('revoke');
         $storage = $this->createMock(PayloadStorageInterface::class);
         $storage->expects(self::once())->method('store')->willReturnCallback(
-            static function (ServerRequestInterface $request, ResponseInterface $response) use (&$staged, $grant): ResponseInterface {
-                $staged = true;
+            static function (ServerRequestInterface $request, ResponseInterface $response) use ($publication, $grant): ResponseInterface {
+                $publication->staged = true;
                 return $response->withHeader('Set-Cookie', '__Host-auth_session=' . $grant->credential->toString());
             },
         );

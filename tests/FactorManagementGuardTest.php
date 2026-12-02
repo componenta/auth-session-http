@@ -26,6 +26,25 @@ use PHPUnit\Framework\TestCase;
 
 final class FactorManagementGuardTest extends TestCase
 {
+    public function testMalformedTrustedOriginIsRejectedDuringConstruction(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('must be an explicit HTTP(S) origin.');
+
+        new FactorManagementGuard(
+            $this->createStub(AuthSessionRegistryInterface::class),
+            new AuthenticationAdmission(
+                $this->createStub(IdentityProviderInterface::class),
+                $this->createStub(AuthenticationGuardInterface::class),
+            ),
+            new AssuranceRequirement(requiredMethods: ['password'], maxAge: 300),
+            new FrozenClock(1000, 'UTC'),
+            new Psr17Factory(),
+            str_repeat('k', 32),
+            trustedOrigins: ['ftp://console.example.test'],
+        );
+    }
+
     public function testTrustedOriginsAreAnOwnedConfigurationSnapshot(): void
     {
         $clock = new FrozenClock('2030-01-01T00:00:00+00:00', 'UTC');

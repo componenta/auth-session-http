@@ -54,10 +54,22 @@ final readonly class SessionAuthenticationStrategy implements AuthenticationStra
             return $this->denied();
         }
 
+        // Resolving the identity may wait on another service. Admit only the
+        // same session generation if the presented credential is still live.
+        $current = $this->sessions->resume($payload->credential);
+        if (
+            $current === null
+            || !$current->uuid->equals($session->uuid)
+            || !$current->subjectId->equals($session->subjectId)
+            || $current->credentialGeneration !== $session->credentialGeneration
+        ) {
+            return $this->denied();
+        }
+
         return new AuthenticationResult(
             subject: $identity,
-            state: $session,
-            evidence: $session->evidence,
+            state: $current,
+            evidence: $current->evidence,
         );
     }
 

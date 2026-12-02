@@ -14,11 +14,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 final readonly class AuthSessionCsrfMiddleware implements MiddlewareInterface
 {
-    /** @var list<string> */
-    private array $trustedOrigins;
-
-    /** @var list<string> */
-    private array $excludedPaths;
+    private CsrfMiddleware $csrf;
 
     /**
      * @param list<string> $trustedOrigins
@@ -27,16 +23,34 @@ final readonly class AuthSessionCsrfMiddleware implements MiddlewareInterface
     public function __construct(
         private ResponseFactoryInterface $responses,
         #[\SensitiveParameter]
-        private string $key,
-        private string $headerName = 'X-CSRF-Token',
-        private string $fieldName = '_csrf_token',
-        private bool $checkOrigin = true,
+        string $key,
+        string $headerName = 'X-CSRF-Token',
+        string $fieldName = '_csrf_token',
+        bool $checkOrigin = true,
         array $trustedOrigins = [],
         array $excludedPaths = [],
     ) {
-        // Detach caller aliases before building the per-request CSRF delegate.
-        $this->trustedOrigins = array_map(static fn(string $origin): string => $origin, $trustedOrigins);
-        $this->excludedPaths = array_map(static fn(string $path): string => $path, $excludedPaths);
+        $length = strlen($key);
+        if ($length < 32 || $length > 4096) {
+            throw new \InvalidArgumentException('Auth-session CSRF key must contain between 32 and 4096 bytes.');
+        }
+
+        $this->csrf = new CsrfMiddleware(
+            tokenManager: static function (ServerRequestInterface $request) use ($key): AuthSessionCsrfTokenManager {
+                $session = $request->getAttribute(AuthSession::class);
+                if (!$session instanceof AuthSession) {
+                    throw new \LogicException('Auth-session CSRF requires a typed session.');
+                }
+
+                return new AuthSessionCsrfTokenManager($session, $key);
+            },
+            responseFactory: $responses,
+            headerName: $headerName,
+            fieldName: $fieldName,
+            checkOrigin: $checkOrigin,
+            trustedOrigins: $trustedOrigins,
+            excludedPaths: $excludedPaths,
+        );
     }
 
     /** @return array{key: string} */
@@ -60,14 +74,6 @@ final readonly class AuthSessionCsrfMiddleware implements MiddlewareInterface
                 ->withHeader('Pragma', 'no-cache');
         }
 
-        return (new CsrfMiddleware(
-            tokenManager: new AuthSessionCsrfTokenManager($session, $this->key),
-            responseFactory: $this->responses,
-            headerName: $this->headerName,
-            fieldName: $this->fieldName,
-            checkOrigin: $this->checkOrigin,
-            trustedOrigins: $this->trustedOrigins,
-            excludedPaths: $this->excludedPaths,
-        ))->process($request, $handler);
+        return $this->csrf->process($request, $handler);
     }
 }

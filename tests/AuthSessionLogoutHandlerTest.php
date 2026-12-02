@@ -66,6 +66,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
         $responses = $this->createMock(ResponseFactoryInterface::class);
         $responses->expects(self::never())->method('createResponse');
         $request = (new ServerRequest('POST', 'https://example.test/logout'))
+            ->withHeader('Origin', 'https://example.test')
             ->withAttribute(AuthSession::class, $session)
             ->withAttribute(CredentialTransportState::class, $state)
             ->withCookieParams([$transport->name => $credential->toString()]);
@@ -103,6 +104,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
             RevocationReason::Logout,
         );
         $request = (new ServerRequest('POST', 'https://example.test/logout'))
+            ->withHeader('Referer', 'https://example.test/account')
             ->withAttribute(AuthSession::class, $session)
             ->withCookieParams([$transport->name => $credential->toString()]);
 
@@ -111,6 +113,20 @@ final class AuthSessionLogoutHandlerTest extends TestCase
         self::assertSame(204, $response->getStatusCode());
         self::assertStringContainsString('Max-Age=0', $response->getHeaderLine('Set-Cookie'));
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+    }
+
+    public function testLogoutRequiresPostBeforeRevocation(): void
+    {
+        $sessions = $this->createMock(AuthSessionManagerInterface::class);
+        $sessions->expects(self::never())->method('revoke');
+        $sessions->expects(self::never())->method('revokePresentedCredential');
+        $handler = new AuthSessionLogoutHandler(new SessionCookieTransport(), $sessions, new Psr17Factory());
+
+        $response = $handler->handle(new ServerRequest('GET', 'https://example.test/logout'));
+
+        self::assertSame(405, $response->getStatusCode());
+        self::assertSame('POST', $response->getHeaderLine('Allow'));
+        self::assertFalse($response->hasHeader('Set-Cookie'));
     }
 
     private static function session(): AuthSession

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Auth\Session\Http\Tests;
 
+use Componenta\Auth\Session\Exception\PreAuthenticationLimitExceeded;
 use Componenta\Auth\Session\Http\PreAuthenticationCookieTransport;
 use Componenta\Auth\Session\Http\PreAuthenticationGrantPublisher;
 use Componenta\Auth\Session\Http\PreAuthenticationStartHandler;
@@ -14,6 +15,7 @@ use Componenta\Auth\Session\PreAuthenticationRequestToken;
 use Componenta\Auth\Session\PreAuthenticationTransaction;
 use Componenta\Identity\Uuid;
 use DateTimeImmutable;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -52,6 +54,35 @@ final class PreAuthenticationStartHandlerTest extends TestCase
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         self::assertSame('no-cache', $response->getHeaderLine('Pragma'));
         self::assertSame($grant->transaction, $manager->verify($grant->credential, $grant->requestToken));
+    }
+
+    #[DataProvider('admissionLimits')]
+    public function testAdmissionLimitReturnsRetryDelayWithoutPublishingSecrets(
+        bool $capacityExceeded,
+        int $status,
+    ): void {
+        $manager = $this->createStub(PreAuthenticationManagerInterface::class);
+        $manager->method('create')->willThrowException(new PreAuthenticationLimitExceeded(7, $capacityExceeded));
+        $handler = new PreAuthenticationStartHandler(
+            $manager,
+            new PreAuthenticationGrantPublisher(new PreAuthenticationCookieTransport()),
+            new Psr17Factory(),
+        );
+
+        $response = $handler->handle(new ServerRequest('POST', '/auth/pre-auth'));
+
+        self::assertSame($status, $response->getStatusCode());
+        self::assertSame('7', $response->getHeaderLine('Retry-After'));
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertFalse($response->hasHeader('Set-Cookie'));
+        self::assertFalse($response->hasHeader('X-Pre-Auth-Token'));
+    }
+
+    /** @return iterable<string, array{bool, int}> */
+    public static function admissionLimits(): iterable
+    {
+        yield 'rate limit' => [false, 429];
+        yield 'storage capacity' => [true, 503];
     }
 
     /** @return iterable<string, array{string}> */

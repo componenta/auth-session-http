@@ -24,8 +24,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final readonly class FactorManagementGuard
 {
-    /** @var list<string> */
-    private array $trustedOrigins;
+    private AuthSessionCsrfMiddleware $csrf;
 
     /** @param list<string> $trustedOrigins */
     public function __construct(
@@ -35,7 +34,7 @@ final readonly class FactorManagementGuard
         private ClockInterface $clock,
         private ResponseFactoryInterface $responses,
         #[\SensitiveParameter]
-        private string $csrfKey,
+        string $csrfKey,
         array $trustedOrigins = [],
     ) {
         if (
@@ -50,8 +49,11 @@ final readonly class FactorManagementGuard
             throw new \InvalidArgumentException('CSRF key must contain between 32 and 4096 bytes.');
         }
 
-        // Keep the origin policy stable after this guard is constructed.
-        $this->trustedOrigins = array_map(static fn(string $origin): string => $origin, $trustedOrigins);
+        $this->csrf = new AuthSessionCsrfMiddleware(
+            responses: $responses,
+            key: $csrfKey,
+            trustedOrigins: $trustedOrigins,
+        );
     }
 
     /** Returns a terminal refusal, or null only when every check succeeds. */
@@ -92,11 +94,7 @@ final readonly class FactorManagementGuard
             }
         };
 
-        (new AuthSessionCsrfMiddleware(
-            responses: $this->responses,
-            key: $this->csrfKey,
-            trustedOrigins: $this->trustedOrigins,
-        ))->process(
+        $this->csrf->process(
             $request->withAttribute(AuthSession::class, $current),
             $accepted,
         );

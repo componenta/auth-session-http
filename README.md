@@ -75,6 +75,14 @@ factor mutation across distinct persistence services.
 
 ### Logout failure semantics
 
+Logout accepts only POST with a same-origin Origin header, or a same-origin
+Referer when Origin is absent. This check also applies to stale credentials
+and runs before any revocation. When the request URI reflects an internal
+proxy origin, configure a LogoutRequestGuard with the public HTTPS origin.
+On the logout route, use that guard as middleware before any automatic
+remember-me restoration so rejected requests stop before authentication
+state changes.
+
 Logout attempts deferred-credential cancellation, revocation of the trusted
 request session, and revocation of an unambiguously presented credential
 independently, in that order. The first failure is propagated after the other

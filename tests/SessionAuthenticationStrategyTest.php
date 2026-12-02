@@ -62,6 +62,26 @@ final class SessionAuthenticationStrategyTest extends TestCase
         self::assertTrue($result->continueOnFailure);
     }
 
+    public function testSessionMustStillBeCurrentAfterResolvingIdentity(): void
+    {
+        $identity = new StrategyIdentityFixture();
+        $manager = $this->createStub(AuthSessionManagerInterface::class);
+        $manager->method('resume')->willReturnOnConsecutiveCalls(self::session($identity->uuid), null);
+        $strategy = new SessionAuthenticationStrategy(
+            $manager,
+            new StrategyIdentityProviderFixture($identity),
+        );
+
+        $result = $strategy->attempt(
+            new SessionCredentialPayload(SessionCredential::fromBytes(str_repeat('b', 32))),
+            new Context(),
+        );
+
+        self::assertInstanceOf(InvalidCredentials::class, $result->subject);
+        self::assertNull($result->state);
+        self::assertTrue($result->continueOnFailure);
+    }
+
     private static function session(UuidInterface $subjectId): AuthSession
     {
         $now = new DateTimeImmutable('2030-01-01T00:00:00+00:00');

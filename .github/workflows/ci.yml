@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      audit-github-releases:
+        description: Use official Cookie, Stream Writer and Random Token releases from GitHub
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +28,12 @@ jobs:
           coverage: none
           tools: composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890
       - run: composer validate --strict
+      - name: Use official GitHub release repositories
+        if: inputs.audit-github-releases
+        run: |
+          composer config repositories.http-cookie vcs https://github.com/componenta/http-cockie
+          composer config repositories.stream-writer vcs https://github.com/componenta/stream-writer
+          composer config repositories.random-token vcs https://github.com/componenta/random-token
       - run: composer update --no-interaction --no-progress --prefer-dist
       - if: matrix.php == '8.4'
         run: composer audit --no-interaction
@@ -39,6 +50,12 @@ jobs:
           php-version: '8.5'
           coverage: pcov
           tools: composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890
+      - name: Use official GitHub release repositories
+        if: inputs.audit-github-releases
+        run: |
+          composer config repositories.http-cookie vcs https://github.com/componenta/http-cockie
+          composer config repositories.stream-writer vcs https://github.com/componenta/stream-writer
+          composer config repositories.random-token vcs https://github.com/componenta/random-token
       - run: composer update --no-interaction --no-progress --prefer-dist
       - run: composer audit --no-interaction
       - run: composer mutation

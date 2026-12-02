@@ -142,6 +142,7 @@ final class PreAuthenticationHttpTest extends TestCase
         yield 'duplicate' => [[str_repeat('A', 43), str_repeat('A', 43)], 'Invalid field: X-Pre-Auth-Token'];
     }
 
+    /** @param list<string> $fields */
     #[DataProvider('invalidTokens')]
     public function testInvalidTokenDoesNotReachVerificationOrConsumption(array $fields, string $message): void
     {
