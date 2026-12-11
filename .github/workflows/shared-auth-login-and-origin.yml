@@ -1,0 +1,100 @@
+name: Auth login and origin source CI
+
+on:
+  push:
+    branches: [refactor/shared-auth-login-and-origin]
+    paths: ['.github/workflows/shared-auth-login-and-origin.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.package }} / PHP ${{ matrix.php }} / ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [auth-session-http, auth-otp, auth-password, auth-magic-link, auth-recovery-code, auth-webauthn]
+        php: ['8.4', '8.5']
+        profile: [highest]
+        include:
+          - {package: auth-recovery-code, php: '8.4', profile: lowest}
+          - {package: auth-recovery-code, php: '8.5', profile: lowest}
+          - {package: auth-webauthn, php: '8.4', profile: lowest}
+          - {package: auth-webauthn, php: '8.5', profile: lowest}
+          - {package: auth-session-http, php: '8.5', profile: mutation}
+    steps:
+      - name: Check out the coordinated Auth source runner
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: componenta/auth
+          ref: c17f847767cd4e63db8c52d50c5ce7983dfe750f
+          fetch-depth: 2
+          path: .ci/auth-source-runner
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, openssl, sodium
+          coverage: ${{ matrix.profile == 'mutation' && 'pcov' || 'none' }}
+          tools: ${{ matrix.package == 'auth-session-http' && 'composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890' || 'composer:v2' }}
+
+      - name: Verify the exact coordinated sources
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+          PROFILE: ${{ matrix.profile }}
+          COMPOSER_PREFER_LOWEST: ${{ matrix.profile == 'lowest' && '1' || '0' }}
+          COMPOSER_PREFER_STABLE: '1'
+          SOURCE_PINS: >-
+            {
+              "auth": {"reference":"c17f847767cd4e63db8c52d50c5ce7983dfe750f","preview":"5.0.x-dev"},
+              "auth-http": {"reference":"cac0d3bdc624a94ae493d9ea4de463a6ff0d15fe","preview":"2.1.x-dev"},
+              "auth-session": {"reference":"85c3df8df6181b754cb72eea7328f02cabf5afbb","preview":"2.1.x-dev"},
+              "auth-session-database": {"reference":"9cc809b3fd6dbf49a0f3d976bfcd0a3a004af91e","preview":"2.1.x-dev"},
+              "auth-token": {"reference":"9d87935cc3c4eeead806c52c257dc3b876e07060","preview":"3.0.x-dev"},
+              "clock": {"reference":"3b63b6d42a45aa52a04fff03489eccb28fbdbea8","preview":"2.1.x-dev"},
+              "identity": {"reference":"875f04fae456c2fdb9b2c6ac12354dc374d32913","preview":"1.3.x-dev"},
+              "auth-session-http": {"reference":"0310585254adf42101cdfd72374e4e93e5d769f2","preview":"4.0.x-dev"},
+              "auth-otp": {"reference":"5b3b9a1a7843c5cf6ba667200ccf1d419373c647","preview":"4.0.x-dev"},
+              "auth-password": {"reference":"6de3a96e443ea240ca4fd3e90205405190742658","preview":"3.1.x-dev"},
+              "auth-magic-link": {"reference":"d9b0c45a21eb163e0977755b38393479e034c21e","preview":"4.0.x-dev"},
+              "auth-webauthn": {"reference":"9fe567b48b26ec21b33e15d65eb031d536d9556e","preview":"4.0.x-dev"},
+              "auth-recovery-code": {"reference":"8689dfa5b5734301374ac5e00f0d353a744b42eb","preview":"3.1.x-dev"},
+              "http": {"reference":"39199d5447410dad0141f4e3793e71872eb4aba3","preview":"2.1.x-dev"},
+              "http-csrf-middleware": {"reference":"62d94ad8c81d098f0d61ab23a725456bd6b93aa6","preview":"4.1.x-dev"}
+            }
+        run: |
+          set -euo pipefail
+          runner=.ci/auth-source-runner/tests/compatibility
+          printf '%s\n' "$SOURCE_PINS" > "$runner/auth-source-packages.json"
+          RUNNER_FILE="$runner/auth-source-graph.php" php <<'PHP'
+          <?php
+          declare(strict_types=1);
+
+          $file = getenv('RUNNER_FILE');
+          $source = file_get_contents($file);
+          if ($source === false) {
+              throw new RuntimeException('Cannot read the coordinated source runner.');
+          }
+
+          $source = str_replace('|auth|identity)\z/', '|auth|identity|clock|http|http-csrf-middleware)\z/', $source, $matches);
+          if ($matches !== 1) {
+              throw new RuntimeException('The source runner package validation has changed.');
+          }
+          if (getenv('PROFILE') === 'mutation') {
+              $test = '    run([...$composer, \'test\'], $directory);';
+              $mutation = '    run([...$composer, \'mutation\'], $directory);';
+              $source = str_replace($test, $test . PHP_EOL . $mutation, $source, $matches);
+              if ($matches !== 1) {
+                  throw new RuntimeException('The source runner test invocation has changed.');
+              }
+          }
+
+          if (file_put_contents($file, $source) !== strlen($source)) {
+              throw new RuntimeException('Cannot configure the coordinated source runner.');
+          }
+          PHP
+          php "$runner/auth-source-graph.php" "$PACKAGE"
