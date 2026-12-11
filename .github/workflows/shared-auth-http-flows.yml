@@ -1,0 +1,84 @@
+name: Auth HTTP source CI
+
+on:
+  push:
+    branches: [refactor/shared-auth-http-flows]
+    paths: ['.github/workflows/shared-auth-http-flows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.package }} / PHP ${{ matrix.php }} / ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [auth-session-http, auth-otp, auth-magic-link, auth-totp, auth-recovery-code, auth-webauthn]
+        php: ['8.4', '8.5']
+        profile: [highest]
+        include:
+          - {package: auth-totp, php: '8.4', profile: lowest}
+          - {package: auth-totp, php: '8.5', profile: lowest}
+          - {package: auth-recovery-code, php: '8.4', profile: lowest}
+          - {package: auth-recovery-code, php: '8.5', profile: lowest}
+          - {package: auth-webauthn, php: '8.4', profile: lowest}
+          - {package: auth-webauthn, php: '8.5', profile: lowest}
+          - {package: auth-session-http, php: '8.5', profile: mutation}
+    steps:
+      - name: Check out the Auth source runner and the pinned Auth core
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: componenta/auth
+          ref: c17f847767cd4e63db8c52d50c5ce7983dfe750f
+          fetch-depth: 2
+          path: .ci/auth-source-runner
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, openssl, sodium
+          coverage: ${{ matrix.profile == 'mutation' && 'pcov' || 'none' }}
+          tools: ${{ matrix.package == 'auth-session-http' && 'composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890' || 'composer:v2' }}
+      - name: Verify the exact coordinated sources
+        shell: bash
+        env:
+          PACKAGE: ${{ matrix.package }}
+          PROFILE: ${{ matrix.profile }}
+          COMPOSER_PREFER_LOWEST: ${{ matrix.profile == 'lowest' && '1' || '0' }}
+          COMPOSER_PREFER_STABLE: '1'
+          SOURCE_REVISIONS: >-
+            {
+            "auth-session-http": "888537654fb246693f4b9c9f8b7587bce4a10c67",
+            "auth-otp": "54a957b668e4d6a020cde43de72eb18d84669215",
+            "auth-magic-link": "5362712dbf832548d99894a56ba6c616207b82b7",
+            "auth-totp": "04382220097ba4be4f709426423fb3e9facf54e4",
+            "auth-recovery-code": "82213927f40505f1700fe0bf0e6941d2779e1693",
+            "auth-webauthn": "54724775c29533a477f22822b8f7d9c6cf732b87"
+            }
+        run: |
+          set -euo pipefail
+          runner=.ci/auth-source-runner/tests/compatibility
+          jq --argjson refs "$SOURCE_REVISIONS" '
+            .identity.reference = "875f04fae456c2fdb9b2c6ac12354dc374d32913"
+            | .["auth-token"] = {"reference":"e05da153a460bb890386d75d37b2fc89b61ed4eb","preview":"3.0.x-dev"}
+            | reduce ($refs | to_entries[]) as $pin (. ; .[$pin.key].reference = $pin.value)
+          ' "$runner/auth-source-packages.json" > "$RUNNER_TEMP/auth-http-source-packages.json"
+          mv "$RUNNER_TEMP/auth-http-source-packages.json" "$runner/auth-source-packages.json"
+
+          if [[ "$PROFILE" == mutation ]]; then
+            RUNNER_FILE="$runner/auth-source-graph.php" php <<'PHP'
+          <?php
+          $file = getenv('RUNNER_FILE');
+          $source = file_get_contents($file);
+          $anchor = "    run([...\$composer, 'test'], \$directory);";
+          $mutation = "    run([...\$composer, 'mutation'], \$directory);";
+          $updated = str_replace($anchor, $anchor . PHP_EOL . $mutation, $source, $matches);
+          if ($matches !== 1 || file_put_contents($file, $updated) !== strlen($updated)) {
+              throw new RuntimeException('Cannot enable the package mutation script in the isolated runner.');
+          }
+          PHP
+          fi
+
+          php "$runner/auth-source-graph.php" "$PACKAGE"
