@@ -55,9 +55,9 @@ final readonly class LogoutRequestGuard implements MiddlewareInterface
             $uri->getPort(),
         );
         $hasOrigin = $request->hasHeader('Origin');
-        $headers = array_values($request->getHeader($hasOrigin ? 'Origin' : 'Referer'));
-        $source = count($headers) !== 1 ? null : (
-            $hasOrigin ? Origin::fromSerialized($headers[0]) : Origin::fromUri($headers[0])
+        $source = Origin::fromRequestHeaders(
+            $hasOrigin ? $request->getHeader('Origin') : null,
+            $hasOrigin ? null : $request->getHeader('Referer'),
         );
 
         if ($target === null || $source === null || $source->opaque || !$source->equals($target)) {

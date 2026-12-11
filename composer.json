@@ -7,7 +7,7 @@
         "componenta/auth": "^5.0",
         "componenta/auth-http": "^2.0.0",
         "componenta/auth-session": "^2.0",
-        "componenta/http": "^2.0",
+        "componenta/http": "^2.1",
         "componenta/http-cookie": "^1.0",
         "componenta/http-csrf-middleware": "^4.0.0",
         "componenta/identity": "^1.3",
