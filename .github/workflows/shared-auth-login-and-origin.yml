@@ -2,8 +2,11 @@ name: Auth login and origin source CI
 
 on:
   push:
-    branches: [refactor/shared-auth-login-and-origin]
-    paths: ['.github/workflows/shared-auth-login-and-origin.yml']
+    branches: [refactor/shared-auth-login-and-origin, audit/unified-contract-regressions]
+    paths:
+      - '.github/workflows/shared-auth-login-and-origin.yml'
+      - 'composer.json'
+      - 'tests/AuthSessionLogoutPersistenceTest.php'
 
 permissions:
   contents: read
@@ -57,14 +60,15 @@ jobs:
               "auth-token": {"reference":"9d87935cc3c4eeead806c52c257dc3b876e07060","preview":"3.0.x-dev"},
               "clock": {"reference":"3b63b6d42a45aa52a04fff03489eccb28fbdbea8","preview":"2.1.x-dev"},
               "identity": {"reference":"875f04fae456c2fdb9b2c6ac12354dc374d32913","preview":"1.3.x-dev"},
-              "auth-session-http": {"reference":"0310585254adf42101cdfd72374e4e93e5d769f2","preview":"4.0.x-dev"},
+              "auth-session-http": {"reference":"${{ github.sha }}","preview":"4.0.x-dev"},
               "auth-otp": {"reference":"5b3b9a1a7843c5cf6ba667200ccf1d419373c647","preview":"4.0.x-dev"},
               "auth-password": {"reference":"6de3a96e443ea240ca4fd3e90205405190742658","preview":"3.1.x-dev"},
               "auth-magic-link": {"reference":"d9b0c45a21eb163e0977755b38393479e034c21e","preview":"4.0.x-dev"},
               "auth-webauthn": {"reference":"9fe567b48b26ec21b33e15d65eb031d536d9556e","preview":"4.0.x-dev"},
               "auth-recovery-code": {"reference":"8689dfa5b5734301374ac5e00f0d353a744b42eb","preview":"3.1.x-dev"},
-              "http": {"reference":"39199d5447410dad0141f4e3793e71872eb4aba3","preview":"2.1.x-dev"},
-              "http-csrf-middleware": {"reference":"62d94ad8c81d098f0d61ab23a725456bd6b93aa6","preview":"4.1.x-dev"}
+              "http": {"reference":"c065802ff7311a596849477402b05742070c388f","preview":"2.1.x-dev"},
+              "http-cookie": {"reference":"a2cc5a2719324e80d13330cc4ca1a7c6c4fd48ad","preview":"1.0.x-dev"},
+              "http-csrf-middleware": {"reference":"8a136269bb8f05be39a19a791f55c4bf8a42ee82","preview":"4.0.x-dev"}
             }
         run: |
           set -euo pipefail
@@ -80,9 +84,19 @@ jobs:
               throw new RuntimeException('Cannot read the coordinated source runner.');
           }
 
-          $source = str_replace('|auth|identity)\z/', '|auth|identity|clock|http|http-csrf-middleware)\z/', $source, $matches);
+          $source = str_replace('|auth|identity)\z/', '|auth|identity|clock|http|http-cookie|http-csrf-middleware)\z/', $source, $matches);
           if ($matches !== 1) {
               throw new RuntimeException('The source runner package validation has changed.');
+          }
+          $defaultRepository = "        default => 'https://github.com/componenta/' . \$name . '.git',";
+          $source = str_replace(
+              $defaultRepository,
+              "        \$name === 'http-cookie' => 'https://github.com/componenta/http-cockie.git',\n" . $defaultRepository,
+              $source,
+              $matches,
+          );
+          if ($matches !== 1) {
+              throw new RuntimeException('The source runner repository resolver has changed.');
           }
           if (getenv('PROFILE') === 'mutation') {
               $test = '    run([...$composer, \'test\'], $directory);';
