@@ -2,7 +2,7 @@ name: Auth HTTP source CI
 
 on:
   push:
-    branches: [refactor/shared-contracts-20261212]
+    branches: [dev]
     paths: ['.github/workflows/shared-auth-http-flows.yml']
 
 permissions:
