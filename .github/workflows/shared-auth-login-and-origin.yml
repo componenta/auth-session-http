@@ -2,7 +2,7 @@ name: Auth login and origin source CI
 
 on:
   push:
-    branches: [refactor/shared-auth-login-and-origin, audit/unified-contract-regressions]
+    branches: [refactor/shared-contracts-20261212]
     paths:
       - '.github/workflows/shared-auth-login-and-origin.yml'
       - 'composer.json'
