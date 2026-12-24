@@ -30,10 +30,7 @@ final readonly class AuthSessionCsrfMiddleware implements MiddlewareInterface
         array $trustedOrigins = [],
         array $excludedPaths = [],
     ) {
-        $length = strlen($key);
-        if ($length < 32 || $length > 4096) {
-            throw new \InvalidArgumentException('Auth-session CSRF key must contain between 32 and 4096 bytes.');
-        }
+        AuthSessionCsrfTokenManager::assertValidKey($key);
 
         $this->csrf = new CsrfMiddleware(
             tokenManager: static function (ServerRequestInterface $request) use ($key): AuthSessionCsrfTokenManager {

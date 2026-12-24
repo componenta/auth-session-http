@@ -16,9 +16,9 @@ use Componenta\Auth\Session\PreAuthenticationTransaction;
 use Componenta\Identity\Uuid;
 use DateTimeImmutable;
 use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -29,19 +29,16 @@ final class PreAuthenticationStartHandlerTest extends TestCase
     {
         $grant = self::grant();
         $manager = new StartManagerFixture($grant);
-        $responses = $this->createStub(ResponseFactoryInterface::class);
-        $responses->method('createResponse')->willReturn(new Response(204));
 
         $response = (new PreAuthenticationStartHandler(
             $manager,
             new PreAuthenticationGrantPublisher(
                 new PreAuthenticationCookieTransport(),
             ),
-            $responses,
-            600,
+            new Psr17Factory(),
         ))->handle(new ServerRequest('POST', '/auth/pre-auth'));
 
-        self::assertSame(600, $manager->ttl);
+        self::assertSame(300, $manager->ttl);
         self::assertSame(204, $response->getStatusCode());
         self::assertStringContainsString(
             '__Host-auth_pre=',
@@ -54,6 +51,36 @@ final class PreAuthenticationStartHandlerTest extends TestCase
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         self::assertSame('no-cache', $response->getHeaderLine('Pragma'));
         self::assertSame($grant->transaction, $manager->verify($grant->credential, $grant->requestToken));
+    }
+
+    #[TestWith([30])]
+    #[TestWith([1800])]
+    public function testPassesTheConfiguredLifetimeToTheManagerAtBothBounds(int $ttl): void
+    {
+        $manager = new StartManagerFixture(self::grant());
+        $handler = new PreAuthenticationStartHandler(
+            $manager,
+            new PreAuthenticationGrantPublisher(new PreAuthenticationCookieTransport()),
+            new Psr17Factory(),
+            $ttl,
+        );
+
+        $handler->handle(new ServerRequest('POST', '/auth/pre-auth'));
+
+        self::assertSame($ttl, $manager->ttl);
+    }
+
+    #[TestWith([29])]
+    #[TestWith([1801])]
+    public function testRejectsOutOfRangeLifetime(int $ttl): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new PreAuthenticationStartHandler(
+            new StartManagerFixture(self::grant()),
+            new PreAuthenticationGrantPublisher(new PreAuthenticationCookieTransport()),
+            new Psr17Factory(),
+            $ttl,
+        );
     }
 
     #[DataProvider('admissionLimits')]

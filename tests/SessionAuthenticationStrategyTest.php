@@ -21,6 +21,7 @@ use Componenta\Identity\IdentityProviderInterface;
 use Componenta\Identity\Uuid;
 use Componenta\Identity\UuidInterface;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class SessionAuthenticationStrategyTest extends TestCase
@@ -62,11 +63,39 @@ final class SessionAuthenticationStrategyTest extends TestCase
         self::assertTrue($result->continueOnFailure);
     }
 
-    public function testSessionMustStillBeCurrentAfterResolvingIdentity(): void
+    public function testAnIdentityForAnotherSubjectCannotResumeTheSession(): void
+    {
+        $strategy = new SessionAuthenticationStrategy(
+            new StrategyManagerFixture(self::session(Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abe'))),
+            new StrategyIdentityProviderFixture(new StrategyIdentityFixture()),
+        );
+
+        $result = $strategy->attempt(
+            new SessionCredentialPayload(SessionCredential::fromBytes(str_repeat('b', 32))),
+            new Context(),
+        );
+
+        self::assertInstanceOf(InvalidCredentials::class, $result->subject);
+        self::assertNull($result->state);
+    }
+
+    /** @param 'revoked'|'subject'|'session'|'generation' $change */
+    #[TestWith(['revoked'])]
+    #[TestWith(['subject'])]
+    #[TestWith(['session'])]
+    #[TestWith(['generation'])]
+    public function testSessionMustStillBeCurrentAfterResolvingIdentity(string $change): void
     {
         $identity = new StrategyIdentityFixture();
+        $other = Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abe');
+        $current = match ($change) {
+            'revoked' => null,
+            'subject' => self::session($other),
+            'session' => self::session($identity->uuid, $other),
+            'generation' => self::session($identity->uuid, generation: 2),
+        };
         $manager = $this->createStub(AuthSessionManagerInterface::class);
-        $manager->method('resume')->willReturnOnConsecutiveCalls(self::session($identity->uuid), null);
+        $manager->method('resume')->willReturnOnConsecutiveCalls(self::session($identity->uuid), $current);
         $strategy = new SessionAuthenticationStrategy(
             $manager,
             new StrategyIdentityProviderFixture($identity),
@@ -82,15 +111,18 @@ final class SessionAuthenticationStrategyTest extends TestCase
         self::assertTrue($result->continueOnFailure);
     }
 
-    private static function session(UuidInterface $subjectId): AuthSession
-    {
+    private static function session(
+        UuidInterface $subjectId,
+        ?UuidInterface $sessionId = null,
+        int $generation = 1,
+    ): AuthSession {
         $now = new DateTimeImmutable('2030-01-01T00:00:00+00:00');
 
         return new AuthSession(
-            Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc'),
+            $sessionId ?? Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc'),
             $subjectId,
             new AuthenticationEvidence(['session']),
-            1,
+            $generation,
             $now,
             null,
             $now,

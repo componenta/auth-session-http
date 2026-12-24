@@ -15,6 +15,7 @@ final class BasicSessionMetadataExtractorTest extends TestCase
     public static function validUserAgents(): iterable
     {
         yield 'ASCII' => ['ExampleBrowser/1.0'];
+        yield 'maximum byte length' => [str_repeat('x', 1024)];
         yield 'UTF-8' => ['ExampleBrowser/1.0 (é; 日本語)'];
     }
 

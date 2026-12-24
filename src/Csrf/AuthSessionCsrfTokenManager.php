@@ -17,7 +17,13 @@ final readonly class AuthSessionCsrfTokenManager implements CsrfTokenManagerInte
         #[\SensitiveParameter]
         private string $key,
     ) {
-        $length = strlen($this->key);
+        self::assertValidKey($this->key);
+    }
+
+    /** @internal Also validate the middleware configuration before the first request. */
+    public static function assertValidKey(#[\SensitiveParameter] string $key): void
+    {
+        $length = strlen($key);
 
         if ($length < self::MIN_KEY_BYTES || $length > self::MAX_KEY_BYTES) {
             throw new \InvalidArgumentException(

@@ -7,6 +7,7 @@ namespace Componenta\Auth\Session\Http\Internal;
 use Componenta\Auth\Http\Exception\InvalidPayloadException;
 use Componenta\Auth\Http\Exception\TransportException;
 use Componenta\Auth\Session\PreAuthenticationRequestToken;
+use Componenta\Http\HttpToken;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use SensitiveParameter;
@@ -26,7 +27,7 @@ final readonly class PreAuthenticationTokenHeader
     public function __construct(private string $name)
     {
         $lower = strtolower($name);
-        if (preg_match('/\A[!#$%&\'*+.^_\x60|~0-9A-Za-z-]+\z/D', $name) !== 1
+        if (!HttpToken::isValid($name)
             || in_array($lower, self::RESERVED, true)
             || str_starts_with($lower, 'content-')
             || str_starts_with($lower, 'access-control-')

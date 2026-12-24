@@ -2,8 +2,8 @@
 
 Secure browser transport and PSR-15 integration for `componenta/auth-session`.
 
-Version 3 uses `componenta/auth ^4.0.0`, `componenta/auth-http ^2.0.0` and
-`componenta/auth-session ^2.0.0`.
+This package uses `componenta/auth ^5.0`, `componenta/auth-http ^2.2` and
+`componenta/auth-session ^2.1`.
 
 Active authentication sessions use a non-persistent `__Host-` cookie with
 `Secure`, `HttpOnly`, `Path=/` and explicit `SameSite`. Persistent
@@ -18,10 +18,11 @@ This package also owns browser-only session security:
 - authentication-session logout/publication;
 - CSRF tokens bound to `AuthSession::$uuid + credentialGeneration`.
 
-CSRF lives under `Componenta\Auth\Session\Http\Csrf`; there is no separate
-`componenta/auth-session-csrf` package in the current architecture.
+CSRF lives under `Componenta\Auth\Session\Http\Csrf`. The token manager,
+middleware and factor management guard all require a server key of 32 to
+4096 bytes and validate it during construction.
 
-The package requires `componenta/http-csrf-middleware ^4.0.0`. For unsafe browser
+The package requires `componenta/http-csrf-middleware ^4.0.2`. For unsafe browser
 requests, Fetch Metadata is used as
 defense in depth, Origin/Referer is verified, and the token is bound to the
 authoritative authentication session. Middleware integration relies on the

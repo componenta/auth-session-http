@@ -10,12 +10,14 @@ use Componenta\Auth\Http\Exception\InvalidPayloadException;
 use Componenta\Auth\Session\AuthSession;
 use Componenta\Auth\Session\AuthSessionManagerInterface;
 use Componenta\Auth\Session\Http\AuthSessionLogoutHandler;
+use Componenta\Auth\Session\Http\LogoutRequestGuard;
 use Componenta\Auth\Session\Http\SessionCookieTransport;
 use Componenta\Auth\Session\RevocationReason;
 use Componenta\Auth\Session\SessionCredential;
 use Componenta\Identity\Uuid;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Nyholm\Psr7\Factory\Psr17Factory;
@@ -25,7 +27,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function failures(): iterable
     {
-        foreach (['clear', 'session', 'presented', 'both', 'malformed'] as $mode) {
+        foreach (['clear', 'session', 'presented', 'both', 'clear-and-presented', 'malformed'] as $mode) {
             yield $mode => [$mode];
         }
     }
@@ -43,7 +45,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
         $state->queue($transport, new \Componenta\Auth\Session\Http\SessionCredentialPayload($credential));
         $state->onDiscard(static function () use (&$discarded, $mode, $first): void {
             ++$discarded;
-            if ($mode === 'clear' || $mode === 'both') {
+            if (in_array($mode, ['clear', 'both', 'clear-and-presented'], true)) {
                 throw $first;
             }
         });
@@ -59,7 +61,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
             $presented->with(self::callback(
                 static fn(SessionCredential $value): bool => $value->toString() === $credential->toString(),
             ), RevocationReason::Logout);
-            if ($mode === 'presented') {
+            if ($mode === 'presented' || $mode === 'clear-and-presented') {
                 $presented->willThrowException($second);
             }
         }
@@ -88,7 +90,7 @@ final class AuthSessionLogoutHandlerTest extends TestCase
             self::assertInstanceOf(InvalidPayloadException::class, $caught);
             self::assertSame($transport->name, $caught->field);
         } else {
-            self::assertSame(in_array($mode, ['clear', 'both'], true) ? $first : $second, $caught);
+            self::assertSame(in_array($mode, ['clear', 'both', 'clear-and-presented'], true) ? $first : $second, $caught);
         }
     }
 
@@ -127,6 +129,47 @@ final class AuthSessionLogoutHandlerTest extends TestCase
         self::assertSame(405, $response->getStatusCode());
         self::assertSame('POST', $response->getHeaderLine('Allow'));
         self::assertFalse($response->hasHeader('Set-Cookie'));
+    }
+
+    #[TestWith(['null'])]
+    #[TestWith(['https://public.example.test/logout'])]
+    public function testRejectsAnOpaqueOrMalformedLogoutTarget(string $target): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new LogoutRequestGuard(new Psr17Factory(), $target);
+    }
+
+    public function testConfiguredPublicOriginTakesPrecedenceOverTheInternalRequestUri(): void
+    {
+        $responses = new Psr17Factory();
+        $handler = new AuthSessionLogoutHandler(
+            new SessionCookieTransport(),
+            $this->createStub(AuthSessionManagerInterface::class),
+            $responses,
+            new LogoutRequestGuard($responses, 'https://public.example.test'),
+        );
+        $request = new ServerRequest('POST', 'http://internal.test/logout');
+
+        $accepted = $handler->handle($request->withHeader('Origin', 'https://public.example.test'));
+        $refused = $handler->handle($request->withHeader('Origin', 'http://internal.test'));
+
+        self::assertSame(204, $accepted->getStatusCode());
+        self::assertSame(403, $refused->getStatusCode());
+        self::assertFalse($refused->hasHeader('Set-Cookie'));
+    }
+
+    #[TestWith(['/logout', 'https://public.example.test'])]
+    #[TestWith(['https://public.example.test/logout', null])]
+    public function testRequiresBothSourceAndTargetOrigin(string $uri, ?string $origin): void
+    {
+        $request = new ServerRequest('POST', $uri);
+        if ($origin !== null) {
+            $request = $request->withHeader('Origin', $origin);
+        }
+
+        $refusal = (new LogoutRequestGuard(new Psr17Factory()))->check($request);
+
+        self::assertSame(403, $refusal?->getStatusCode());
     }
 
     private static function session(): AuthSession

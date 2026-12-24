@@ -45,9 +45,6 @@ final readonly class FactorManagementGuard
         ) {
             throw new \InvalidArgumentException('Factor management requires explicit assurance no older than 600 seconds.');
         }
-        if (strlen($csrfKey) < 32 || strlen($csrfKey) > 4096) {
-            throw new \InvalidArgumentException('CSRF key must contain between 32 and 4096 bytes.');
-        }
 
         $this->csrf = new AuthSessionCsrfMiddleware(
             responses: $responses,

@@ -325,6 +325,27 @@ final class AuthSessionGrantPublisherTest extends TestCase
         $state->discardQueued();
     }
 
+    public function testDistinctSessionsAreBothRecheckedWhenSharingAResponse(): void
+    {
+        $first = self::grant(1);
+        $second = self::grant(2, '018f6d5d-3f7a-7a9b-8c2f-123456789abe');
+        $primary = new AuthSessionGrantPublisher($this->currentManager($first, 2), new SessionCookieTransport());
+        $secondary = new AuthSessionGrantPublisher(
+            $this->currentManager($second, 2),
+            new SessionCookieTransport('__Host-secondary'),
+        );
+        $state = new CredentialTransportState();
+        $request = (new ServerRequest('POST', 'https://example.test/login'))
+            ->withAttribute(CredentialTransportState::class, $state);
+
+        $pending = $primary->publish($request, new Response(204), $first);
+        $pending = $secondary->publish($request, $pending, $second);
+        $published = $state->apply($request, $pending);
+
+        self::assertCount(2, $published->getHeader('Set-Cookie'));
+        self::assertTrue($state->empty);
+    }
+
     public function testOnlyLatestGenerationOfSameSessionIsRecheckedAtCompletion(): void
     {
         $old = self::grant(1);
@@ -369,13 +390,15 @@ final class AuthSessionGrantPublisherTest extends TestCase
         return $sessions;
     }
 
-    private static function grant(int $generation): AuthSessionGrant
-    {
+    private static function grant(
+        int $generation,
+        string $uuid = '018f6d5d-3f7a-7a9b-8c2f-123456789abc',
+    ): AuthSessionGrant {
         $now = new DateTimeImmutable('2030-01-01T00:00:00+00:00');
 
         return new AuthSessionGrant(
             new AuthSession(
-                uuid: Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abc'),
+                uuid: Uuid::fromString($uuid),
                 subjectId: Uuid::fromString('018f6d5d-3f7a-7a9b-8c2f-123456789abd'),
                 evidence: new AuthenticationEvidence(['password']),
                 credentialGeneration: $generation,

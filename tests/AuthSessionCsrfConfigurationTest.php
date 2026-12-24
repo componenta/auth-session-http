@@ -75,9 +75,8 @@ final class AuthSessionCsrfConfigurationTest extends TestCase
 
                 public function handle(ServerRequestInterface $request): ResponseInterface
                 {
-                    $manager = $request->getAttribute(CsrfMiddleware::ATTR_TOKEN_MANAGER);
-                    TestCase::assertInstanceOf(AuthSessionCsrfTokenManager::class, $manager);
-                    TestCase::assertTrue(hash_equals($this->expected, $manager->getActive()));
+                    TestCase::assertNull($request->getAttribute('csrf_token_manager'));
+                    TestCase::assertSame($this->expected, $request->getAttribute(CsrfMiddleware::ATTR_TOKEN));
 
                     return $this->response;
                 }

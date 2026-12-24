@@ -244,6 +244,9 @@ final class FactorManagementGuardTest extends TestCase
         int $keyLength,
     ): void {
         $this->expectException(InvalidArgumentException::class);
+        if ($keyLength < 32 || $keyLength > 4096) {
+            $this->expectExceptionMessage('Auth-session CSRF key must contain between 32 and 4096 bytes.');
+        }
 
         new FactorManagementGuard(
             $this->createStub(AuthSessionRegistryInterface::class),
