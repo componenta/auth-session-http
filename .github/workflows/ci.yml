@@ -23,7 +23,7 @@ jobs:
           coverage: none
           tools: composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890
       - run: composer validate --strict
-      - uses: componenta/skeleton/.github/actions/source-packages@2c0aa0e7f18ed503844073c6c363c11c7b0056c8
+      - uses: componenta/skeleton/.github/actions/source-packages@846742991dd8994be7b95d45e2b9f6adfda6afa0
         with:
           packages: arrayable auth auth-http auth-session auth-session-database clock config cycle-database default-value http http-cookie http-csrf-middleware identity random-token resource-stream-writer stream-writer
       - run: composer update --no-interaction --no-progress --prefer-dist
@@ -42,7 +42,7 @@ jobs:
           php-version: '8.5'
           coverage: pcov
           tools: composer:2.9.8@sha256:59b2c50e10cafa0d8efc19ede9a326d782f096c674a26baf98cf042ce23de890
-      - uses: componenta/skeleton/.github/actions/source-packages@2c0aa0e7f18ed503844073c6c363c11c7b0056c8
+      - uses: componenta/skeleton/.github/actions/source-packages@846742991dd8994be7b95d45e2b9f6adfda6afa0
         with:
           packages: arrayable auth auth-http auth-session auth-session-database clock config cycle-database default-value http http-cookie http-csrf-middleware identity random-token resource-stream-writer stream-writer
       - run: composer update --no-interaction --no-progress --prefer-dist

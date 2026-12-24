@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: componenta/auth
-          ref: b7352623336a92f2dd87b9463b5681d1cba27519
+          ref: 0e1c55edc54e01830348d5a724493ecd0e45f8b0
           fetch-depth: 2
           path: .ci/auth-source-runner
           persist-credentials: false
@@ -53,22 +53,22 @@ jobs:
           COMPOSER_PREFER_STABLE: '1'
           SOURCE_PINS: >-
             {
-              "auth": {"reference":"b7352623336a92f2dd87b9463b5681d1cba27519","preview":"5.0.x-dev"},
-              "auth-http": {"reference":"8fb28d7ba66dfe7e8f466569c26752f2864e7516","preview":"2.2.x-dev"},
-              "auth-session": {"reference":"923e6c707b8e782abbe99c96bea28728d3ba0b34","preview":"2.1.x-dev"},
-              "auth-session-database": {"reference":"3f039da8cd93309c98f3c425aef8dcb299234424","preview":"2.1.x-dev"},
-              "auth-token": {"reference":"df342ceabc671a71cb8bce56b9dcd27efbe90c64","preview":"3.0.x-dev"},
-              "clock": {"reference":"7bd5d0fc8ff9aaebd802f84a6ca190d9a65f10f9","preview":"2.1.x-dev"},
-              "identity": {"reference":"875f04fae456c2fdb9b2c6ac12354dc374d32913","preview":"1.3.x-dev"},
+              "auth": {"reference":"0e1c55edc54e01830348d5a724493ecd0e45f8b0","preview":"5.0.x-dev"},
+              "auth-http": {"reference":"cd17e40bea95804f3469e2c819e4b6f4a06a22e6","preview":"2.2.x-dev"},
+              "auth-session": {"reference":"4cdac97478386ed893806f94195e2fa22ac159b4","preview":"2.1.x-dev"},
+              "auth-session-database": {"reference":"d09d654b997335b6df8dd74ae577a4cc68bffda9","preview":"2.1.x-dev"},
+              "auth-token": {"reference":"e1e3e3104c9284be15d8036a9f0f247ef8523a24","preview":"3.0.x-dev"},
+              "clock": {"reference":"23a074476fae1908ef25ca00fe6a2e3e04471293","preview":"2.1.x-dev"},
+              "identity": {"reference":"e625a27504dc2e7d968a298bdae757d872c2adb6","preview":"1.3.x-dev"},
               "auth-session-http": {"reference":"${{ github.sha }}","preview":"4.0.x-dev"},
-              "auth-otp": {"reference":"da2d9bc570f52b6318cb436c3038c91dc8f158af","preview":"4.0.x-dev"},
-              "auth-password": {"reference":"a8799aa520590fb4f4cd7e8658267be60bad9486","preview":"3.1.x-dev"},
-              "auth-magic-link": {"reference":"62162122cda9de2aaa568185b669889a61fbf8c8","preview":"4.0.x-dev"},
-              "auth-webauthn": {"reference":"96733a64c334de8bb7ec41c8cc8930f12a7cc79a","preview":"4.0.x-dev"},
-              "auth-recovery-code": {"reference":"382cf1acee3bb29235d591e938606c90220069fd","preview":"3.1.x-dev"},
-              "http": {"reference":"d4706875396bdea2462aa4efa1a458c0ec1a3f89","preview":"2.2.x-dev"},
-              "http-cookie": {"reference":"c787bc9fc679b7d06b001a3f6fec7683cd7fbc90","preview":"1.0.x-dev"},
-              "http-csrf-middleware": {"reference":"eb660465bd1e4121bb08f38cdc691c5013e1572c","preview":"4.0.x-dev"}
+              "auth-otp": {"reference":"e394a60e9124b5106f252aa50f38f5b6cdc6152d","preview":"4.0.x-dev"},
+              "auth-password": {"reference":"b7408b67d1e7bdaad64b2a55197bb2e78f02a080","preview":"3.1.x-dev"},
+              "auth-magic-link": {"reference":"7ad828eb5c53a4ba10b1ce43697b186d1a06e91a","preview":"4.0.x-dev"},
+              "auth-webauthn": {"reference":"56afde04180069a43d5c66f5e535773f54ea2e9d","preview":"4.0.x-dev"},
+              "auth-recovery-code": {"reference":"a6fcc85061423296163ac811c0b6ee75147f3acd","preview":"3.1.x-dev"},
+              "http": {"reference":"a3162408d538bc85b291f15946016a1c1c78cfb1","preview":"2.2.x-dev"},
+              "http-cookie": {"reference":"ce8fbb89ecc3fcee6bd652cd9f448878c5c50543","preview":"1.0.x-dev"},
+              "http-csrf-middleware": {"reference":"0d4bd5897489d70898f197326a0dc61ad2816341","preview":"4.0.x-dev"}
             }
         run: |
           set -euo pipefail
