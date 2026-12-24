@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           runner=.ci/auth-source-runner/tests/compatibility
           jq --argjson refs "$SOURCE_REVISIONS" '
-            .identity.reference = "e625a27504dc2e7d968a298bdae757d872c2adb6"
+            .identity.reference = "191517b84f7fa5c8d7fb45e3ff697c1d7f752f0a"
             | .["auth-token"] = {"reference":"b29e4f7e861c42dbdd9eb5aae3c7d019780292f4","preview":"3.0.x-dev"}
             | reduce ($refs | to_entries[]) as $pin (. ; .[$pin.key].reference = $pin.value)
           ' "$runner/auth-source-packages.json" > "$RUNNER_TEMP/auth-http-source-packages.json"
