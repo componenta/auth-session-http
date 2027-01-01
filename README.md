@@ -2,7 +2,7 @@
 
 Secure browser transport and PSR-15 integration for `componenta/auth-session`.
 
-This package uses `componenta/auth ^5.0`, `componenta/auth-http ^2.2` and
+This package uses `componenta/auth ^5.0`, `componenta/auth-http ^2.3` and
 `componenta/auth-session ^2.1`.
 
 Active authentication sessions use a non-persistent `__Host-` cookie with
@@ -29,6 +29,51 @@ authoritative authentication session. Middleware integration relies on the
 guarded handler being invoked, not on PSR-7 response object identity, so
 response decoration such as `Vary` does not turn an accepted request into a
 false rejection.
+
+## Protected routes and sign-in
+
+Since 4.1, use `SessionDeniedResponseFactory` with
+`RequireAuthenticationMiddleware` on routes protected by a browser session.
+First run `AuthenticationMiddleware` with `SessionCookieTransport` and
+`SessionAuthenticationStrategy`. The application supplies its PSR-17
+response factory and explicitly chooses the challenge supported by the client.
+
+```php
+use Componenta\Auth\Http\AuthenticationChallenge;
+use Componenta\Auth\Http\Middleware\RequireAuthenticationMiddleware;
+use Componenta\Auth\Session\Http\SessionDeniedResponseFactory;
+
+$requireSession = new RequireAuthenticationMiddleware(
+    new SessionDeniedResponseFactory(
+        $responses,
+        new AuthenticationChallenge('Session', ['realm' => 'admin']),
+    ),
+);
+```
+
+Missing credentials (`Unauthorized`) and unusable sessions
+(`InvalidCredentials`) both return 401 with
+`{"error":{"code":"authentication_required"}}`, `Cache-Control: no-store`
+and the configured `WWW-Authenticate` header. The factory leaves cookies
+untouched. No internal reason or session identifier is exposed.
+
+Here `Session realm="admin"` is a private agreement with a same-origin HTTPS
+client. It has no [IANA registration](https://www.iana.org/assignments/http-authschemes/).
+On 401 the client starts the login flow, the browser carries the new session
+cookie, and the client fetches a fresh CSRF token. Ignore unknown parameters,
+disable caching on protected responses and avoid automatic replay of writes.
+Choose an applicable challenge for each resource as required by
+[RFC 9110 §15.5.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2).
+Only advertise Bearer when the resource accepts Bearer credentials.
+
+The default fallback maps `rate_limited` to 429 and preserves `Retry-After`
+for `RateLimited`. Other reasons, including insufficient assurance, get 403.
+Pass a third `DeniedResponseFactoryInterface` argument to handle these other
+reasons yourself. The fallback owns its response and any required headers.
+
+Use a separate denial policy on public login routes. A wrong password should
+leave the user on the login form. Permission failures and CSRF refusals stay
+outside the session challenge so a 403 does not prompt another sign-in.
 
 ## Session grant publication
 

@@ -5,7 +5,7 @@
     "license": "MIT",
     "require": {
         "componenta/auth": "^5.0",
-        "componenta/auth-http": "^2.2",
+        "componenta/auth-http": "^2.3",
         "componenta/auth-session": "^2.1",
         "componenta/http": "^2.2",
         "componenta/http-cookie": "^1.0.1",
@@ -39,8 +39,8 @@
     "prefer-stable": true,
     "extra": {
         "branch-alias": {
-            "dev-main": "4.0.x-dev",
-            "dev-dev": "4.0.x-dev"
+            "dev-main": "4.1.x-dev",
+            "dev-dev": "4.1.x-dev"
         }
     },
     "config": {

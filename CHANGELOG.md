@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.1.0
+
+- Added `SessionDeniedResponseFactory` for protected routes. Missing and unusable sessions share a 401 response and an explicit `WWW-Authenticate` challenge.
+- Added default handling for rate limits and other refusals, with an optional application fallback.
+- Requires `componenta/auth-http ^2.3`. Existing middleware and cookie transports keep their previous behavior.
+
 ## v2.0.1
 
 Compatibility patch for CSRF v3 response decoration.
