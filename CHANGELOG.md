@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.2.0
+
+- Added the PSR-15 `Csrf\AuthSessionCsrfTokenHandler` for protected GET routes. It returns a non-cacheable JSON token for the current authenticated session and credential generation.
+- The handler shares the CSRF middleware key and the protected route's denial factory. It honors existing refusals and requires a session belonging to the authenticated user.
+
 ## v4.1.0
 
 - Added `SessionDeniedResponseFactory` for protected routes. Missing and unusable sessions share a 401 response and an explicit `WWW-Authenticate` challenge.

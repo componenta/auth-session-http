@@ -19,7 +19,7 @@ This package also owns browser-only session security:
 - CSRF tokens bound to `AuthSession::$uuid + credentialGeneration`.
 
 CSRF lives under `Componenta\Auth\Session\Http\Csrf`. The token manager,
-middleware and factor management guard all require a server key of 32 to
+token handler, middleware and factor management guard all require a server key of 32 to
 4096 bytes and validate it during construction.
 
 The package requires `componenta/http-csrf-middleware ^4.0.2`. For unsafe browser
@@ -43,12 +43,11 @@ use Componenta\Auth\Http\AuthenticationChallenge;
 use Componenta\Auth\Http\Middleware\RequireAuthenticationMiddleware;
 use Componenta\Auth\Session\Http\SessionDeniedResponseFactory;
 
-$requireSession = new RequireAuthenticationMiddleware(
-    new SessionDeniedResponseFactory(
-        $responses,
-        new AuthenticationChallenge('Session', ['realm' => 'admin']),
-    ),
+$sessionDenied = new SessionDeniedResponseFactory(
+    $responses,
+    new AuthenticationChallenge('Session', ['realm' => 'admin']),
 );
+$requireSession = new RequireAuthenticationMiddleware($sessionDenied);
 ```
 
 Missing credentials (`Unauthorized`) and unusable sessions
@@ -74,6 +73,32 @@ reasons yourself. The fallback owns its response and any required headers.
 Use a separate denial policy on public login routes. A wrong password should
 leave the user on the login form. Permission failures and CSRF refusals stay
 outside the session challenge so a 403 does not prompt another sign-in.
+
+## Issue a CSRF token
+
+Since 4.2, route `GET /csrf` to `AuthSessionCsrfTokenHandler` after
+`AuthenticationMiddleware` and `$requireSession` above. Use the same
+denial factory for both. Supply one persistent, random server key for
+issuing and verifying CSRF tokens, separate from the session credential key.
+
+```php
+use Componenta\Auth\Session\Http\Csrf\AuthSessionCsrfMiddleware;
+use Componenta\Auth\Session\Http\Csrf\AuthSessionCsrfTokenHandler;
+
+$getCsrf = new AuthSessionCsrfTokenHandler($responses, $csrfKey, $sessionDenied);
+$protectWrites = new AuthSessionCsrfMiddleware($responses, $csrfKey);
+```
+
+The PSR-15 handler reads the trusted `AuthSession` and `IdentityInterface`
+attributes from each request. It delegates existing refusals and rejects
+missing or mismatched subjects through the configured denial factory.
+Session authentication owns expiry, rotation and revocation checks.
+
+On success the client receives `200`, `Cache-Control: no-store` and
+`{"token":"…"}`. Keep the endpoint on the application's HTTPS origin.
+Send the token in `X-CSRF-Token` on writes protected by `$protectWrites`.
+Fetch a fresh token after sign-in or credential rotation. Keep tokens out
+of URLs and logs. See the [OWASP CSRF prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#transmitting-csrf-tokens-in-synchronized-patterns).
 
 ## Session grant publication
 
